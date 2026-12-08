@@ -1,0 +1,1777 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Travora — Trip Planner</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+<script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+<script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<script>
+  tailwind.config = {
+    theme: {
+      extend: {
+        colors: {
+          /* Travora ink (navy) — replaces the old neutral "asphalt" scale */
+          ink: { 50:'#F6F4EC',100:'#EAE6D6',200:'#C9D0E3',300:'#9AA6C6',400:'#6C7AA3',500:'#4A567F',600:'#333F63',700:'#232C57',800:'#1B2340',900:'#0B1330' },
+          /* Travora teal — runway accent, replaces "sage" for positive states */
+          teal: { 50:'#EAFAF9',100:'#D1F1EF',200:'#A6E4E1',300:'#78D5D1',400:'#57C8C2',500:'#3AB0AA',600:'#2C9791',700:'#227A75',800:'#1B615D',900:'#123E3B' },
+          /* Travora amber — boarding-pass stamp accent, replaces old "amber" */
+          amber: { 50:'#FEF6EE',100:'#FCE8D2',200:'#F9D3A6',300:'#F6BB78',400:'#F2954B',500:'#EA7F2E',600:'#D97C33',700:'#B45A09',800:'#92460E',900:'#78390F' }
+        },
+        fontFamily: {
+          display: ["'Space Grotesk'","system-ui","sans-serif"],
+          body: ["'Inter'","system-ui","sans-serif"],
+          mono: ["'JetBrains Mono'","monospace"]
+        }
+      }
+    }
+  }
+</script>
+<style>
+  body { font-family: 'Inter', system-ui, sans-serif; }
+  .font-display { font-family: 'Space Grotesk', system-ui, sans-serif; }
+  .card { background: white; border-radius: 1rem; box-shadow: 0 1px 2px rgba(0,0,0,0.04); border: 1px solid #EAE6D6; transition: box-shadow 0.2s, transform 0.2s; }
+  .card:hover { box-shadow: 0 10px 26px -12px rgba(11,19,48,.18); }
+  .leaflet-container { height: 100%; width: 100%; border-radius: 0.75rem; }
+</style>
+</head>
+<body class="bg-ink-50 text-ink-800">
+<div id="root"></div>
+
+<script type="text/babel" data-presets="react">
+const {
+  useState,
+  useEffect,
+  useRef,
+  useMemo,
+  useCallback
+} = React;
+
+/* ============================================================
+   HELPERS
+============================================================ */
+
+function escapeHtml(value = "") {
+  return String(value)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#039;");
+}
+
+function parseLocalDate(dateString) {
+  if (!dateString) return null;
+
+  const [year, month, day] = dateString.split("-").map(Number);
+
+  if (!year || !month || !day) return null;
+
+  return new Date(year, month - 1, day);
+}
+
+function formatDate(dateString, options = {}) {
+  const date = parseLocalDate(dateString);
+
+  if (!date || Number.isNaN(date.getTime())) {
+    return "No date";
+  }
+
+  return date.toLocaleDateString(undefined, options);
+}
+
+function haversineDistanceKm(lat1, lng1, lat2, lng2) {
+  const R = 6371;
+
+  const toRad = (degrees) => (degrees * Math.PI) / 180;
+
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) *
+      Math.cos(toRad(lat2)) *
+      Math.sin(dLng / 2) ** 2;
+
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+function formatDuration(hours) {
+  if (!Number.isFinite(hours) || hours <= 0) {
+    return "0m";
+  }
+
+  const totalMinutes = Math.round(hours * 60);
+  const h = Math.floor(totalMinutes / 60);
+  const m = totalMinutes % 60;
+
+  if (h === 0) return `${m}m`;
+  if (m === 0) return `${h}h`;
+
+  return `${h}h ${m}m`;
+}
+
+function shortenPlaceName(displayName = "") {
+  const parts = displayName
+    .split(",")
+    .map((part) => part.trim())
+    .filter(Boolean);
+
+  return parts.slice(0, 2).join(", ") || displayName;
+}
+
+
+/* ============================================================
+   NOMINATIM SEARCH
+============================================================ */
+
+function useNominatimSearch(query) {
+  const [results, setResults] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    const trimmedQuery = query.trim();
+
+    if (trimmedQuery.length < 3) {
+      setResults([]);
+      setLoading(false);
+      setError("");
+      return;
+    }
+
+    let cancelled = false;
+
+    const controller = new AbortController();
+
+    const timer = setTimeout(async () => {
+      setLoading(true);
+      setError("");
+
+      try {
+        const url =
+          "https://nominatim.openstreetmap.org/search" +
+          "?format=json" +
+          "&addressdetails=1" +
+          "&limit=5" +
+          "&q=" +
+          encodeURIComponent(trimmedQuery);
+
+        const response = await fetch(url, {
+          signal: controller.signal,
+          headers: {
+            Accept: "application/json"
+          }
+        });
+
+        if (!response.ok) {
+          throw new Error(`Search failed: ${response.status}`);
+        }
+
+        const data = await response.json();
+
+        if (!cancelled) {
+          setResults(Array.isArray(data) ? data : []);
+        }
+      } catch (err) {
+        if (err.name !== "AbortError" && !cancelled) {
+          setResults([]);
+          setError("Unable to search right now. Please try again.");
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
+    }, 500);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [query]);
+
+  return {
+    results,
+    loading,
+    error
+  };
+}
+
+
+/* ============================================================
+   DESTINATION FORM
+============================================================ */
+
+function DestinationForm({ onAdd }) {
+  const [query, setQuery] = useState("");
+  const [selected, setSelected] = useState(null);
+  const [showSuggestions, setShowSuggestions] = useState(false);
+  const [date, setDate] = useState("");
+  const [cost, setCost] = useState("");
+  const [notes, setNotes] = useState("");
+  const [error, setError] = useState("");
+
+  const {
+    results,
+    loading,
+    error: searchError
+  } = useNominatimSearch(query);
+
+  const handlePick = useCallback((place) => {
+    const lat = Number(place.lat);
+    const lng = Number(place.lon);
+
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+      setError("This location has invalid coordinates.");
+      return;
+    }
+
+    const name = shortenPlaceName(place.display_name);
+
+    setSelected({
+      name,
+      lat,
+      lng
+    });
+
+    setQuery(name);
+    setShowSuggestions(false);
+    setError("");
+  }, []);
+
+  const handleSubmit = (event) => {
+    event.preventDefault();
+
+    if (!selected) {
+      setError("Search for a place and select it from the suggestions.");
+      return;
+    }
+
+    if (!date) {
+      setError("Arrival date is required.");
+      return;
+    }
+
+    const parsedCost = Number(cost);
+
+    if (cost !== "" && (!Number.isFinite(parsedCost) || parsedCost < 0)) {
+      setError("Cost must be a valid positive number.");
+      return;
+    }
+
+    onAdd({
+      id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+      name: selected.name,
+      lat: selected.lat,
+      lng: selected.lng,
+      date,
+      cost: parsedCost || 0,
+      notes: notes.trim()
+    });
+
+    setSelected(null);
+    setQuery("");
+    setDate("");
+    setCost("");
+    setNotes("");
+    setError("");
+    setShowSuggestions(false);
+  };
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-3">
+
+      <div className="relative">
+        <label
+          htmlFor="destination-search"
+          className="block text-xs font-medium text-ink-500 mb-1"
+        >
+          Where to?
+        </label>
+
+        <input
+          id="destination-search"
+          value={query}
+          autoComplete="off"
+          onChange={(event) => {
+            setQuery(event.target.value);
+            setSelected(null);
+            setError("");
+            setShowSuggestions(true);
+          }}
+          onFocus={() => setShowSuggestions(true)}
+          placeholder="Start typing a city, park, or landmark..."
+          className="w-full border border-ink-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400"
+        />
+
+        {showSuggestions && query.trim().length >= 3 && (
+          <div className="absolute z-30 mt-1 w-full bg-white border border-ink-200 rounded-lg shadow-md max-h-56 overflow-y-auto">
+
+            {loading && (
+              <p className="text-xs text-ink-400 px-3 py-2">
+                Searching...
+              </p>
+            )}
+
+            {!loading && searchError && (
+              <p className="text-xs text-red-500 px-3 py-2">
+                {searchError}
+              </p>
+            )}
+
+            {!loading &&
+              !searchError &&
+              results.length === 0 && (
+                <p className="text-xs text-ink-400 px-3 py-2">
+                  No places found.
+                </p>
+              )}
+
+            {!loading &&
+              results.map((place) => (
+                <button
+                  type="button"
+                  key={place.place_id}
+                  onClick={() => handlePick(place)}
+                  className="w-full text-left px-3 py-2 text-sm hover:bg-amber-50 border-b border-ink-50 last:border-0"
+                >
+                  {place.display_name}
+                </button>
+              ))}
+          </div>
+        )}
+
+        {selected && (
+          <p className="text-xs text-teal-600 mt-1">
+            Selected: {selected.name}{" "}
+            ({selected.lat.toFixed(3)}, {selected.lng.toFixed(3)})
+          </p>
+        )}
+      </div>
+
+      <div className="grid grid-cols-2 gap-3">
+
+        <div>
+          <label
+            htmlFor="arrival-date"
+            className="block text-xs font-medium text-ink-500 mb-1"
+          >
+            Arrival date
+          </label>
+
+          <input
+            id="arrival-date"
+            type="date"
+            value={date}
+            onChange={(event) => setDate(event.target.value)}
+            className="w-full border border-ink-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400"
+          />
+        </div>
+
+        <div>
+          <label
+            htmlFor="destination-cost"
+            className="block text-xs font-medium text-ink-500 mb-1"
+          >
+            Estimated cost ($)
+          </label>
+
+          <input
+            id="destination-cost"
+            type="number"
+            min="0"
+            step="0.01"
+            value={cost}
+            onChange={(event) => setCost(event.target.value)}
+            placeholder="0"
+            className="w-full border border-ink-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400"
+          />
+        </div>
+
+      </div>
+
+      <div>
+        <label
+          htmlFor="destination-notes"
+          className="block text-xs font-medium text-ink-500 mb-1"
+        >
+          Notes
+        </label>
+
+        <textarea
+          id="destination-notes"
+          value={notes}
+          onChange={(event) => setNotes(event.target.value)}
+          rows={2}
+          placeholder="Anything worth remembering about this stop..."
+          className="w-full border border-ink-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400"
+        />
+      </div>
+
+      {error && (
+        <p className="text-xs text-red-600" role="alert">
+          {error}
+        </p>
+      )}
+
+      <button
+        type="submit"
+        className="w-full bg-amber-500 hover:bg-amber-400 text-ink-900 font-medium text-sm py-2 rounded-lg transition-colors duration-200"
+      >
+        Add destination
+      </button>
+    </form>
+  );
+}
+
+
+/* ============================================================
+   LEAFLET MAP
+============================================================ */
+
+function MapPanel({ destinations }) {
+  const containerRef = useRef(null);
+  const mapRef = useRef(null);
+  const markersRef = useRef([]);
+
+  /*
+   * Create Leaflet exactly once.
+   */
+  useEffect(() => {
+    if (!containerRef.current || typeof L === "undefined") {
+      return;
+    }
+
+    const map = L.map(containerRef.current, {
+      zoomControl: true
+    }).setView([20, 0], 2);
+
+    mapRef.current = map;
+
+    L.tileLayer(
+      "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
+      {
+        attribution: "&copy; OpenStreetMap contributors",
+        maxZoom: 19
+      }
+    ).addTo(map);
+
+    /*
+     * Leaflet sometimes calculates a bad size when the container
+     * was initially hidden or changed size.
+     */
+    setTimeout(() => {
+      if (mapRef.current) {
+        mapRef.current.invalidateSize();
+      }
+    }, 100);
+
+    return () => {
+      markersRef.current.forEach((marker) => {
+        marker.remove();
+      });
+
+      markersRef.current = [];
+
+      if (mapRef.current) {
+        mapRef.current.remove();
+        mapRef.current = null;
+      }
+    };
+  }, []);
+
+  /*
+   * Synchronize markers whenever destinations change.
+   */
+  useEffect(() => {
+    const map = mapRef.current;
+
+    if (!map) return;
+
+    markersRef.current.forEach((marker) => marker.remove());
+    markersRef.current = [];
+
+    const validDestinations = destinations.filter(
+      (destination) =>
+        Number.isFinite(Number(destination.lat)) &&
+        Number.isFinite(Number(destination.lng))
+    );
+
+    validDestinations.forEach((destination) => {
+      const marker = L.marker([
+        Number(destination.lat),
+        Number(destination.lng)
+      ]).addTo(map);
+
+      const name = escapeHtml(destination.name);
+      const date = escapeHtml(destination.date || "No date set");
+      const notes = escapeHtml(destination.notes || "");
+
+      let popup = `<strong>${name}</strong><br>${date}<br>Est. cost: $${Number(
+        destination.cost || 0
+      ).toFixed(2)}`;
+
+      if (notes) {
+        popup += `<br><em>${notes}</em>`;
+      }
+
+      marker.bindPopup(popup);
+
+      markersRef.current.push(marker);
+    });
+
+    if (validDestinations.length === 1) {
+      map.setView(
+        [
+          Number(validDestinations[0].lat),
+          Number(validDestinations[0].lng)
+        ],
+        10
+      );
+    }
+
+    if (validDestinations.length > 1) {
+      const bounds = L.latLngBounds(
+        validDestinations.map((destination) => [
+          Number(destination.lat),
+          Number(destination.lng)
+        ])
+      );
+
+      map.fitBounds(bounds, {
+        padding: [40, 40],
+        maxZoom: 10
+      });
+    }
+  }, [destinations]);
+
+  return (
+    <div
+      ref={containerRef}
+      className="w-full h-full min-h-[560px] rounded-xl overflow-hidden"
+    />
+  );
+}
+
+
+/* ============================================================
+   DESTINATION LIST
+============================================================ */
+
+function DestinationList({ destinations, onRemove }) {
+  if (destinations.length === 0) {
+    return (
+      <p className="text-sm text-ink-400">
+        No destinations yet — search for a place above.
+      </p>
+    );
+  }
+
+  return (
+    <ul className="space-y-2 max-h-80 overflow-y-auto pr-1">
+      {destinations.map((destination) => (
+        <li
+          key={destination.id}
+          className="flex items-start justify-between gap-2 border border-ink-100 rounded-lg p-3 hover:bg-ink-50 transition-colors"
+        >
+          <div className="min-w-0">
+            <p className="font-medium text-sm break-words">
+              {destination.name}
+            </p>
+
+            <p className="text-xs text-ink-400">
+              {formatDate(destination.date)} · $
+              {Number(destination.cost || 0).toFixed(2)}
+            </p>
+
+            {destination.notes && (
+              <p className="text-xs text-ink-400 mt-1 break-words">
+                {destination.notes}
+              </p>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => onRemove(destination.id)}
+            aria-label={`Delete ${destination.name}`}
+            className="text-xs px-2 py-1 rounded-md text-red-500 hover:bg-red-50 shrink-0"
+          >
+            Delete
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+
+/* ============================================================
+   MAP VIEW
+============================================================ */
+
+function MapView({
+  destinations,
+  onAdd,
+  onRemove
+}) {
+  return (
+    <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+
+      <div className="lg:col-span-1 space-y-6">
+
+        <div className="card p-5">
+          <h2 className="font-display font-semibold text-lg mb-3">
+            Add a destination
+          </h2>
+
+          <DestinationForm onAdd={onAdd} />
+        </div>
+
+        <div className="card p-5">
+          <h3 className="font-display font-semibold mb-3">
+            Destinations{" "}
+            {destinations.length > 0 &&
+              `(${destinations.length})`}
+          </h3>
+
+          <DestinationList
+            destinations={destinations}
+            onRemove={onRemove}
+          />
+        </div>
+
+      </div>
+
+      <div className="lg:col-span-2 card p-2 h-[600px]">
+        <MapPanel destinations={destinations} />
+      </div>
+
+    </div>
+  );
+}
+
+
+/* ============================================================
+   TIMELINE
+============================================================ */
+
+function TimelineView({ destinations }) {
+  const sorted = useMemo(() => {
+    return [...destinations].sort((a, b) => {
+      const dateA = parseLocalDate(a.date)?.getTime() || 0;
+      const dateB = parseLocalDate(b.date)?.getTime() || 0;
+
+      return dateA - dateB;
+    });
+  }, [destinations]);
+
+  const legs = useMemo(() => {
+    return sorted.slice(1).map((destination, index) => {
+      const previous = sorted[index];
+
+      const distanceKm = haversineDistanceKm(
+        previous.lat,
+        previous.lng,
+        destination.lat,
+        destination.lng
+      );
+
+      return {
+        distanceKm,
+        durationHours: distanceKm / 80
+      };
+    });
+  }, [sorted]);
+
+  if (sorted.length === 0) {
+    return (
+      <div className="card p-10 text-center text-ink-400">
+        Add destinations on the Map view to see them appear here in order.
+      </div>
+    );
+  }
+
+  return (
+    <div className="card p-6">
+
+      <h2 className="font-display font-semibold text-lg mb-1">
+        Trip Timeline
+      </h2>
+
+      <p className="text-sm text-ink-400 mb-6">
+        Stops in chronological order, with estimated distance and
+        drive time between each.
+      </p>
+
+      <div className="overflow-x-auto pb-4">
+        <div className="flex items-stretch min-w-max">
+
+          {sorted.map((destination, index) => (
+            <div
+              key={destination.id}
+              className="flex items-stretch"
+            >
+
+              <div className="w-56 shrink-0">
+
+                <div className="flex items-center gap-2 mb-2">
+                  <div className="w-3 h-3 rounded-full bg-amber-500 ring-4 ring-amber-100" />
+
+                  <span className="text-xs font-medium text-ink-400">
+                    Stop {index + 1}
+                  </span>
+                </div>
+
+                <div className="bg-ink-50 rounded-xl p-4 h-full">
+
+                  <p className="font-display font-semibold text-sm">
+                    {destination.name}
+                  </p>
+
+                  <p className="text-xs text-ink-500 mt-1">
+                    {formatDate(destination.date, {
+                      weekday: "short",
+                      month: "short",
+                      day: "numeric",
+                      year: "numeric"
+                    })}
+                  </p>
+
+                  <p className="text-xs text-ink-500 mt-1">
+                    Est. cost: $
+                    {Number(destination.cost || 0).toFixed(2)}
+                  </p>
+
+                  {destination.notes && (
+                    <p className="text-xs text-ink-400 mt-2 italic">
+                      {destination.notes}
+                    </p>
+                  )}
+
+                </div>
+              </div>
+
+              {index < legs.length && (
+                <div className="w-32 shrink-0 flex flex-col items-center justify-center px-2">
+
+                  <div className="w-full h-0.5 bg-ink-200 relative">
+                    <div className="absolute inset-0 flex items-center justify-center">
+                      <span className="text-lg">🚗</span>
+                    </div>
+                  </div>
+
+                  <p className="text-xs text-ink-500 mt-2 text-center">
+                    {legs[index].distanceKm.toFixed(0)} km
+                  </p>
+
+                  <p className="text-xs text-ink-400 text-center">
+                    ~{formatDuration(legs[index].durationHours)} drive
+                  </p>
+
+                </div>
+              )}
+
+            </div>
+          ))}
+
+        </div>
+      </div>
+
+      <p className="text-xs text-ink-300 mt-4">
+        Distances are straight-line estimates between coordinates,
+        not actual road routes.
+      </p>
+
+    </div>
+  );
+}
+
+
+/* ============================================================
+   BUDGET
+============================================================ */
+
+const CATEGORY_COLORS = {
+  Fuel: "#f59b0b",
+  Food: "#4f8a63",
+  Lodging: "#526376",
+  Activities: "#d97a06",
+  Other: "#9fadb8",
+  Destinations: "#3ab0aa"
+};
+
+function BudgetView({
+  destinations,
+  expenses,
+  onAddExpense,
+  onRemoveExpense,
+  budget,
+  onSetBudget
+}) {
+  const [category, setCategory] = useState("Fuel");
+  const [label, setLabel] = useState("");
+  const [amount, setAmount] = useState("");
+  const [budgetInput, setBudgetInput] = useState(String(budget));
+
+  const barRef = useRef(null);
+  const pieRef = useRef(null);
+
+  const barChartRef = useRef(null);
+  const pieChartRef = useRef(null);
+
+  useEffect(() => {
+    setBudgetInput(String(budget));
+  }, [budget]);
+
+  const destinationCost = useMemo(() => {
+    return destinations.reduce(
+      (sum, destination) =>
+        sum + (Number(destination.cost) || 0),
+      0
+    );
+  }, [destinations]);
+
+  const grouped = useMemo(() => {
+    const map = {};
+
+    if (destinationCost > 0) {
+      map.Destinations = destinationCost;
+    }
+
+    expenses.forEach((expense) => {
+      map[expense.category] =
+        (map[expense.category] || 0) +
+        (Number(expense.amount) || 0);
+    });
+
+    return Object.entries(map).map(
+      ([categoryName, value]) => ({
+        category: categoryName,
+        amount: value,
+        color:
+          CATEGORY_COLORS[categoryName] ||
+          "#9fadb8"
+      })
+    );
+  }, [expenses, destinationCost]);
+
+  const totalSpent = grouped.reduce(
+    (sum, item) => sum + item.amount,
+    0
+  );
+
+  const remaining = budget - totalSpent;
+
+  const percentUsed =
+    budget > 0
+      ? Math.min((totalSpent / budget) * 100, 100)
+      : 0;
+
+  /*
+   * Chart creation + cleanup.
+   */
+  useEffect(() => {
+    if (barChartRef.current) {
+      barChartRef.current.destroy();
+      barChartRef.current = null;
+    }
+
+    if (pieChartRef.current) {
+      pieChartRef.current.destroy();
+      pieChartRef.current = null;
+    }
+
+    if (
+      grouped.length === 0 ||
+      typeof Chart === "undefined" ||
+      !barRef.current ||
+      !pieRef.current
+    ) {
+      return;
+    }
+
+    barChartRef.current = new Chart(
+      barRef.current,
+      {
+        type: "bar",
+        data: {
+          labels: grouped.map(
+            (item) => item.category
+          ),
+          datasets: [
+            {
+              data: grouped.map(
+                (item) => item.amount
+              ),
+              backgroundColor: grouped.map(
+                (item) => item.color
+              ),
+              borderRadius: 6
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: true,
+          plugins: {
+            legend: {
+              display: false
+            }
+          },
+          scales: {
+            y: {
+              beginAtZero: true
+            }
+          }
+        }
+      }
+    );
+
+    pieChartRef.current = new Chart(
+      pieRef.current,
+      {
+        type: "pie",
+        data: {
+          labels: grouped.map(
+            (item) => item.category
+          ),
+          datasets: [
+            {
+              data: grouped.map(
+                (item) => item.amount
+              ),
+              backgroundColor: grouped.map(
+                (item) => item.color
+              )
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: true,
+          plugins: {
+            legend: {
+              position: "bottom"
+            }
+          }
+        }
+      }
+    );
+
+    return () => {
+      if (barChartRef.current) {
+        barChartRef.current.destroy();
+        barChartRef.current = null;
+      }
+
+      if (pieChartRef.current) {
+        pieChartRef.current.destroy();
+        pieChartRef.current = null;
+      }
+    };
+  }, [grouped]);
+
+  const handleAdd = (event) => {
+    event.preventDefault();
+
+    const numericAmount = Number(amount);
+
+    if (
+      !Number.isFinite(numericAmount) ||
+      numericAmount <= 0
+    ) {
+      return;
+    }
+
+    onAddExpense({
+      id:
+        Date.now() +
+        Math.random().toString(36).slice(2),
+      category,
+      label: label.trim(),
+      amount: numericAmount
+    });
+
+    setLabel("");
+    setAmount("");
+  };
+
+  const handleBudgetSave = (event) => {
+    event.preventDefault();
+
+    const numericBudget = Number(budgetInput);
+
+    if (
+      !Number.isFinite(numericBudget) ||
+      numericBudget < 0
+    ) {
+      return;
+    }
+
+    onSetBudget(numericBudget);
+  };
+
+  return (
+    <div className="space-y-6">
+
+      <div className="card p-5">
+
+        <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 mb-4">
+
+          <div>
+            <h2 className="font-display font-semibold text-lg">
+              Trip Budget
+            </h2>
+
+            <p className="text-sm text-ink-400">
+              Destination costs roll in automatically as you add
+              places.
+            </p>
+          </div>
+
+          <form
+            onSubmit={handleBudgetSave}
+            className="flex items-center gap-2"
+          >
+            <label
+              htmlFor="trip-budget"
+              className="text-sm text-ink-500"
+            >
+              Total budget ($)
+            </label>
+
+            <input
+              id="trip-budget"
+              type="number"
+              min="0"
+              step="0.01"
+              value={budgetInput}
+              onChange={(event) =>
+                setBudgetInput(event.target.value)
+              }
+              className="w-28 border border-ink-200 rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400"
+            />
+
+            <button
+              type="submit"
+              className="text-sm font-medium px-3 py-1.5 rounded-lg bg-ink-900 text-white"
+            >
+              Save
+            </button>
+          </form>
+
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+
+          <div className="bg-ink-50 rounded-xl p-4">
+            <p className="text-xs text-ink-400 mb-1">
+              Total budget
+            </p>
+            <p className="text-xl font-display font-semibold">
+              ${budget.toFixed(2)}
+            </p>
+          </div>
+
+          <div className="bg-ink-50 rounded-xl p-4">
+            <p className="text-xs text-ink-400 mb-1">
+              Total spent
+            </p>
+            <p className="text-xl font-display font-semibold">
+              ${totalSpent.toFixed(2)}
+            </p>
+          </div>
+
+          <div className="bg-ink-50 rounded-xl p-4">
+            <p className="text-xs text-ink-400 mb-1">
+              {remaining < 0
+                ? "Over budget by"
+                : "Remaining"}
+            </p>
+
+            <p
+              className={`text-xl font-display font-semibold ${
+                remaining < 0
+                  ? "text-red-600"
+                  : "text-teal-600"
+              }`}
+            >
+              ${Math.abs(remaining).toFixed(2)}
+            </p>
+          </div>
+
+        </div>
+
+        <div className="mt-4">
+
+          <div className="h-2.5 w-full bg-ink-100 rounded-full overflow-hidden">
+            <div
+              className={`h-full rounded-full transition-all duration-500 ${
+                remaining < 0
+                  ? "bg-red-500"
+                  : "bg-amber-500"
+              }`}
+              style={{
+                width: `${percentUsed}%`
+              }}
+            />
+          </div>
+
+          <p className="text-xs text-ink-400 mt-1">
+            {percentUsed.toFixed(0)}% of budget used
+          </p>
+
+        </div>
+
+      </div>
+
+
+      <div className="card p-5">
+
+        <h3 className="font-display font-semibold mb-3">
+          Add an expense
+        </h3>
+
+        <form
+          onSubmit={handleAdd}
+          className="flex flex-col sm:flex-row gap-2"
+        >
+
+          <select
+            value={category}
+            onChange={(event) =>
+              setCategory(event.target.value)
+            }
+            className="border border-ink-200 rounded-lg px-3 py-2 text-sm"
+          >
+            <option>Fuel</option>
+            <option>Food</option>
+            <option>Lodging</option>
+            <option>Activities</option>
+            <option>Other</option>
+          </select>
+
+          <input
+            value={label}
+            onChange={(event) =>
+              setLabel(event.target.value)
+            }
+            placeholder="Description (optional)"
+            className="flex-1 border border-ink-200 rounded-lg px-3 py-2 text-sm"
+          />
+
+          <input
+            type="number"
+            min="0"
+            step="0.01"
+            value={amount}
+            onChange={(event) =>
+              setAmount(event.target.value)
+            }
+            placeholder="Amount"
+            className="w-full sm:w-32 border border-ink-200 rounded-lg px-3 py-2 text-sm"
+          />
+
+          <button
+            type="submit"
+            className="bg-amber-500 hover:bg-amber-400 text-ink-900 font-medium text-sm px-4 py-2 rounded-lg whitespace-nowrap"
+          >
+            Add expense
+          </button>
+
+        </form>
+
+      </div>
+
+
+      {grouped.length > 0 && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+
+          <div className="card p-5">
+            <h3 className="font-display font-semibold mb-3">
+              Spending by category
+            </h3>
+
+            <div className="relative h-64">
+              <canvas ref={barRef} />
+            </div>
+          </div>
+
+          <div className="card p-5">
+            <h3 className="font-display font-semibold mb-3">
+              Budget breakdown
+            </h3>
+
+            <div className="relative h-64">
+              <canvas ref={pieRef} />
+            </div>
+          </div>
+
+        </div>
+      )}
+
+
+      <div className="card p-5">
+
+        <h3 className="font-display font-semibold mb-3">
+          Manual expenses
+        </h3>
+
+        {expenses.length === 0 && (
+          <p className="text-sm text-ink-400">
+            No manual expenses logged yet.
+          </p>
+        )}
+
+        <ul className="divide-y divide-ink-100">
+
+          {expenses.map((expense) => (
+            <li
+              key={expense.id}
+              className="flex items-center justify-between py-2.5"
+            >
+
+              <div className="flex items-center gap-3">
+
+                <span
+                  className="w-2.5 h-2.5 rounded-full shrink-0"
+                  style={{
+                    backgroundColor:
+                      CATEGORY_COLORS[
+                        expense.category
+                      ] || "#9fadb8"
+                  }}
+                />
+
+                <div>
+                  <p className="text-sm font-medium">
+                    {expense.category}
+                  </p>
+
+                  {expense.label && (
+                    <p className="text-xs text-ink-400">
+                      {expense.label}
+                    </p>
+                  )}
+                </div>
+
+              </div>
+
+              <div className="flex items-center gap-3">
+
+                <span className="text-sm font-medium">
+                  ${Number(expense.amount).toFixed(2)}
+                </span>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    onRemoveExpense(expense.id)
+                  }
+                  className="text-xs px-2 py-1 rounded-md text-red-500 hover:bg-red-50"
+                >
+                  Delete
+                </button>
+
+              </div>
+
+            </li>
+          ))}
+
+        </ul>
+
+      </div>
+
+    </div>
+  );
+}
+
+
+/* ============================================================
+   CHECKLIST
+============================================================ */
+
+const CHECKLIST_ICONS = {
+  Clothing: "👕",
+  Documents: "🛂",
+  Gear: "🎒",
+  Electronics: "🔌",
+  Other: "📦"
+};
+
+function ChecklistView({
+  items,
+  onAdd,
+  onToggle,
+  onDelete
+}) {
+  const [name, setName] = useState("");
+  const [category, setCategory] =
+    useState("Clothing");
+
+  const grouped = useMemo(() => {
+    const result = {};
+
+    items.forEach((item) => {
+      if (!result[item.category]) {
+        result[item.category] = [];
+      }
+
+      result[item.category].push(item);
+    });
+
+    return result;
+  }, [items]);
+
+  const handleSubmit = (event) => {
+    event.preventDefault();
+
+    const cleanName = name.trim();
+
+    if (!cleanName) return;
+
+    onAdd({
+      id:
+        Date.now() +
+        Math.random().toString(36).slice(2),
+      name: cleanName,
+      category,
+      packed: false
+    });
+
+    setName("");
+  };
+
+  const packedCount = items.filter(
+    (item) => item.packed
+  ).length;
+
+  return (
+    <div className="space-y-6">
+
+      <div className="card p-5">
+
+        <div className="flex items-center justify-between mb-3">
+
+          <h2 className="font-display font-semibold text-lg">
+            Packing Checklist
+          </h2>
+
+          {items.length > 0 && (
+            <span className="text-sm text-ink-400">
+              {packedCount} / {items.length} packed
+            </span>
+          )}
+
+        </div>
+
+        <form
+          onSubmit={handleSubmit}
+          className="flex flex-col sm:flex-row gap-2"
+        >
+
+          <input
+            value={name}
+            onChange={(event) =>
+              setName(event.target.value)
+            }
+            placeholder="e.g. Rain jacket"
+            className="flex-1 border border-ink-200 rounded-lg px-3 py-2 text-sm"
+          />
+
+          <select
+            value={category}
+            onChange={(event) =>
+              setCategory(event.target.value)
+            }
+            className="border border-ink-200 rounded-lg px-3 py-2 text-sm"
+          >
+            <option>Clothing</option>
+            <option>Documents</option>
+            <option>Gear</option>
+            <option>Electronics</option>
+            <option>Other</option>
+          </select>
+
+          <button
+            type="submit"
+            className="bg-amber-500 hover:bg-amber-400 text-ink-900 font-medium text-sm px-4 py-2 rounded-lg whitespace-nowrap"
+          >
+            Add item
+          </button>
+
+        </form>
+
+      </div>
+
+
+      {items.length === 0 && (
+        <div className="card p-8 text-center text-ink-400">
+          Nothing on your list yet — add your first item above.
+        </div>
+      )}
+
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+
+        {Object.entries(grouped).map(
+          ([cat, categoryItems]) => (
+            <div
+              key={cat}
+              className="card p-5"
+            >
+
+              <h3 className="font-display font-semibold mb-3 flex items-center gap-2">
+
+                {CHECKLIST_ICONS[cat] || "📦"}
+
+                {cat}
+
+                <span className="text-xs font-normal text-ink-400">
+                  ({categoryItems.length})
+                </span>
+
+              </h3>
+
+              <ul className="space-y-1.5">
+
+                {categoryItems.map((item) => (
+                  <li
+                    key={item.id}
+                    className="flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 hover:bg-ink-50"
+                  >
+
+                    <label className="flex items-center gap-2 flex-1 cursor-pointer">
+
+                      <input
+                        type="checkbox"
+                        checked={Boolean(item.packed)}
+                        onChange={() =>
+                          onToggle(item.id)
+                        }
+                        className="w-4 h-4 accent-amber-500"
+                      />
+
+                      <span
+                        className={`text-sm ${
+                          item.packed
+                            ? "line-through text-ink-300"
+                            : "text-ink-800"
+                        }`}
+                      >
+                        {item.name}
+                      </span>
+
+                    </label>
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onDelete(item.id)
+                      }
+                      className="text-xs px-2 py-0.5 rounded-md text-red-400 hover:bg-red-50 shrink-0"
+                    >
+                      Delete
+                    </button>
+
+                  </li>
+                ))}
+
+              </ul>
+
+            </div>
+          )
+        )}
+
+      </div>
+
+    </div>
+  );
+}
+
+
+/* ============================================================
+   APP
+============================================================ */
+
+function App() {
+  const [activeView, setActiveView] =
+    useState("map");
+
+  const [destinations, setDestinations] =
+    useState([]);
+
+  const [expenses, setExpenses] =
+    useState([]);
+
+  const [budget, setBudget] =
+    useState(2500);
+
+  const [checklist, setChecklist] =
+    useState([
+      {
+        id: 1,
+        name: "Passport",
+        category: "Documents",
+        packed: true
+      },
+      {
+        id: 2,
+        name: "Phone charger",
+        category: "Electronics",
+        packed: false
+      }
+    ]);
+
+  const addDestination = useCallback(
+    (destination) => {
+      setDestinations((previous) => [
+        ...previous,
+        destination
+      ]);
+    },
+    []
+  );
+
+  const removeDestination = useCallback(
+    (id) => {
+      setDestinations((previous) =>
+        previous.filter(
+          (destination) =>
+            destination.id !== id
+        )
+      );
+    },
+    []
+  );
+
+  const addExpense = useCallback(
+    (expense) => {
+      setExpenses((previous) => [
+        ...previous,
+        expense
+      ]);
+    },
+    []
+  );
+
+  const removeExpense = useCallback(
+    (id) => {
+      setExpenses((previous) =>
+        previous.filter(
+          (expense) => expense.id !== id
+        )
+      );
+    },
+    []
+  );
+
+  const addChecklistItem = useCallback(
+    (item) => {
+      setChecklist((previous) => [
+        ...previous,
+        item
+      ]);
+    },
+    []
+  );
+
+  const toggleChecklistItem = useCallback(
+    (id) => {
+      setChecklist((previous) =>
+        previous.map((item) =>
+          item.id === id
+            ? {
+                ...item,
+                packed: !item.packed
+              }
+            : item
+        )
+      );
+    },
+    []
+  );
+
+  const deleteChecklistItem = useCallback(
+    (id) => {
+      setChecklist((previous) =>
+        previous.filter(
+          (item) => item.id !== id
+        )
+      );
+    },
+    []
+  );
+
+  const tabs = [
+    {
+      id: "map",
+      label: "Map"
+    },
+    {
+      id: "budget",
+      label: "Budget"
+    },
+    {
+      id: "checklist",
+      label: "Checklist"
+    },
+    {
+      id: "timeline",
+      label: "Timeline"
+    }
+  ];
+
+  return (
+    <div className="min-h-screen flex flex-col">
+
+      <header
+        className="sticky top-0 z-20 bg-ink-900 text-white shadow-md"
+        style={{
+          borderBottom:
+            "1px dashed rgba(255,255,255,.22)"
+        }}
+      >
+
+        <div className="max-w-6xl mx-auto px-4 sm:px-6">
+
+          <div className="flex items-center justify-between min-h-16 py-2 gap-4 flex-wrap">
+
+            <div className="flex items-center gap-3">
+
+              <a
+                href="index.html"
+                className="font-display font-semibold text-lg tracking-tight text-white"
+              >
+                Travora
+                <span style={{ color: "#F2954B" }}>
+                  .
+                </span>
+              </a>
+
+              <span className="hidden sm:inline-block text-[10px] font-mono uppercase tracking-widest text-teal-300 border border-teal-700/60 rounded-full px-2 py-0.5">
+                Trip Planner
+              </span>
+
+            </div>
+
+
+            <nav
+              aria-label="Trip planner navigation"
+              className="flex items-center gap-1 bg-ink-800/60 rounded-full p-1 overflow-x-auto"
+            >
+
+              {tabs.map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() =>
+                    setActiveView(tab.id)
+                  }
+                  aria-current={
+                    activeView === tab.id
+                      ? "page"
+                      : undefined
+                  }
+                  className={`px-4 py-1.5 rounded-full text-sm font-medium transition-all duration-200 whitespace-nowrap ${
+                    activeView === tab.id
+                      ? "bg-amber-500 text-ink-900 shadow-sm"
+                      : "text-ink-200 hover:text-white hover:bg-ink-700"
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+
+            </nav>
+
+
+            <a
+              href="index.html"
+              className="text-xs font-medium text-teal-300 hover:text-white transition-colors whitespace-nowrap"
+            >
+              ← Back to site
+            </a>
+
+          </div>
+
+        </div>
+
+      </header>
+
+
+      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
+
+        {activeView === "map" && (
+          <MapView
+            destinations={destinations}
+            onAdd={addDestination}
+            onRemove={removeDestination}
+          />
+        )}
+
+        {activeView === "budget" && (
+          <BudgetView
+            destinations={destinations}
+            expenses={expenses}
+            onAddExpense={addExpense}
+            onRemoveExpense={removeExpense}
+            budget={budget}
+            onSetBudget={setBudget}
+          />
+        )}
+
+        {activeView === "checklist" && (
+          <ChecklistView
+            items={checklist}
+            onAdd={addChecklistItem}
+            onToggle={toggleChecklistItem}
+            onDelete={deleteChecklistItem}
+          />
+        )}
+
+        {activeView === "timeline" && (
+          <TimelineView
+            destinations={destinations}
+          />
+        )}
+
+      </main>
+
+
+      <footer className="text-center text-xs text-ink-400 py-6">
+        Travora Trip Planner · live place search via
+        OpenStreetMap Nominatim · all state in memory
+      </footer>
+
+    </div>
+  );
+}
+
+
+/* ============================================================
+   START APPLICATION
+============================================================ */
+
+const rootElement = document.getElementById("root");
+
+if (rootElement) {
+  ReactDOM.createRoot(rootElement).render(
+    <App />
+  );
+}
+</script>
+
+</body>
+</html>

@@ -1,0 +1,609 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dashboard — Travora</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+
+<div class="mobile-topbar">
+  <button class="btn btn-icon" id="menuBtn"
+    aria-label="Menu"
+    style="color:#fff; border-color:rgba(255,255,255,.2);">
+    ☰
+  </button>
+  <span class="logo">Travora<span class="dot">.</span></span>
+</div>
+
+<div class="app-shell">
+
+  <aside class="sidebar" id="sidebar">
+
+    <a href="/" class="logo">
+      Travora<span class="dot">.</span>
+    </a>
+
+    <nav>
+      <a href="dashboard.html" class="active">
+        <span class="ico">▦</span> Dashboard
+      </a>
+
+      <a href="trips.html">
+        <span class="ico">✈</span> Trips
+      </a>
+
+      <a href="budget.html">
+        <span class="ico">$</span> Budget
+      </a>
+
+      <a href="packing.html">
+        <span class="ico">☑</span> Packing
+      </a>
+
+      <a href="profile.html">
+        <span class="ico">◍</span> Profile
+      </a>
+    </nav>
+
+    <div class="sidebar-foot">
+      <div class="user-name"
+        style="color:#fff;font-weight:600;font-size:13px;">
+      </div>
+
+      <div class="user-email"></div>
+
+      <a href="#" id="logoutBtn"
+        style="display:block;margin-top:10px;color:#E4572E;">
+        Log out
+      </a>
+    </div>
+
+  </aside>
+
+  <main class="main">
+
+    <div class="topbar">
+
+      <div>
+        <h1>Welcome back, <span class="user-name"></span></h1>
+        <p>Here's where your trips stand today.</p>
+      </div>
+
+      <a href="trips.html" class="btn btn-primary">
+        + New trip
+      </a>
+
+    </div>
+
+    <div id="loadingMessage" class="panel">
+      Loading your trips...
+    </div>
+
+    <div id="errorMessage" class="panel"
+      style="display:none;color:#C4321F;">
+    </div>
+
+    <div id="dashboardContent" style="display:none;">
+
+      <div class="grid grid-4"
+        id="statGrid"
+        style="margin-bottom:28px;">
+      </div>
+
+      <div class="grid grid-2"
+        style="margin-bottom:28px;align-items:start;">
+
+        <div class="panel">
+          <div class="panel-head">
+            <h3>Trip budgets</h3>
+          </div>
+
+          <canvas id="budgetChart" height="200"></canvas>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <h3>Trips by status</h3>
+          </div>
+
+          <canvas id="statusChart" height="200"></canvas>
+        </div>
+
+      </div>
+
+      <div class="panel">
+
+        <div class="panel-head">
+          <h3>Recent trips</h3>
+
+          <a href="trips.html"
+            class="text-muted"
+            style="font-size:13px;">
+            View all →
+          </a>
+        </div>
+
+        <div id="recentTrips"></div>
+
+      </div>
+
+    </div>
+
+  </main>
+
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+
+<script>
+
+  // ====================================
+  // CONFIGURATION
+  // ====================================
+
+  const API_URL = "http://localhost:8080";
+
+  const token = localStorage.getItem("travoraToken");
+
+  let budgetChart = null;
+  let statusChart = null;
+
+  // ====================================
+  // AUTHENTICATION
+  // ====================================
+
+  if (!token) {
+    window.location.href = "/login.html";
+  }
+
+  // Show logged-in user information
+  const savedUser = localStorage.getItem("travoraUser");
+
+  if (savedUser) {
+
+    try {
+
+      const user = JSON.parse(savedUser);
+
+      document.querySelectorAll(".user-name").forEach(element => {
+        element.textContent = user.name || "Traveler";
+      });
+
+      document.querySelectorAll(".user-email").forEach(element => {
+        element.textContent = user.email || "";
+      });
+
+    } catch (error) {
+      console.error("Unable to read user information:", error);
+    }
+
+  }
+
+  // Logout
+  document.getElementById("logoutBtn").addEventListener("click", event => {
+
+    event.preventDefault();
+
+    localStorage.removeItem("travoraToken");
+    localStorage.removeItem("travoraUser");
+
+    window.location.href = "/login.html";
+
+  });
+
+  // Mobile menu
+  document.getElementById("menuBtn").addEventListener("click", () => {
+
+    document.getElementById("sidebar").classList.toggle("open");
+
+  });
+
+  // ====================================
+  // HELPER FUNCTIONS
+  // ====================================
+
+  function money(amount) {
+
+    return "₹" + Number(amount || 0).toLocaleString("en-IN", {
+      maximumFractionDigits: 0
+    });
+
+  }
+
+  function escapeHTML(value) {
+
+    return String(value ?? "").replace(/[&<>"']/g, character => ({
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      '"': "&quot;",
+      "'": "&#39;"
+    })[character]);
+
+  }
+
+  function dateShort(date) {
+
+    if (!date) return "—";
+
+    const parsed = new Date(date + "T00:00:00");
+
+    if (Number.isNaN(parsed.getTime())) return "—";
+
+    return parsed.toLocaleDateString("en-IN", {
+      day: "numeric",
+      month: "short",
+      year: "numeric"
+    });
+
+  }
+
+  function getTripStatus(trip) {
+
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+
+    const start = trip.startDate
+      ? new Date(trip.startDate + "T00:00:00")
+      : null;
+
+    const end = trip.endDate
+      ? new Date(trip.endDate + "T00:00:00")
+      : null;
+
+    if (end && end < today) return "done";
+
+    if (start && start > today) return "upcoming";
+
+    return "planning";
+
+  }
+
+  // ====================================
+  // FETCH TRIPS FROM MYSQL
+  // ====================================
+
+  async function loadDashboard() {
+
+    try {
+
+      const response = await fetch(`${API_URL}/api/trips`, {
+
+        method: "GET",
+
+        headers: {
+          "Authorization": `Bearer ${token}`,
+          "Content-Type": "application/json"
+        }
+
+      });
+
+      if (response.status === 401 || response.status === 403) {
+
+        localStorage.removeItem("travoraToken");
+        localStorage.removeItem("travoraUser");
+
+        alert("Your session has expired. Please log in again.");
+
+        window.location.href = "/login.html";
+        return;
+
+      }
+
+      if (!response.ok) {
+        throw new Error(`Unable to load trips. Server error: ${response.status}`);
+      }
+
+      const data = await response.json();
+
+      // Support a normal list or a paginated response
+      const trips = Array.isArray(data)
+        ? data
+        : Array.isArray(data.content)
+          ? data.content
+          : [];
+
+      document.getElementById("loadingMessage").style.display = "none";
+
+      document.getElementById("dashboardContent").style.display = "block";
+
+      renderDashboard(trips);
+
+    } catch (error) {
+
+      console.error("Dashboard error:", error);
+
+      document.getElementById("loadingMessage").style.display = "none";
+
+      const errorBox = document.getElementById("errorMessage");
+
+      errorBox.style.display = "block";
+
+      errorBox.innerHTML = `
+        <h3>Unable to load dashboard</h3>
+        <p>${escapeHTML(error.message)}</p>
+        <button class="btn btn-primary" onclick="loadDashboard()">
+          Try again
+        </button>
+      `;
+
+    }
+
+  }
+
+  // ====================================
+  // RENDER DASHBOARD
+  // ====================================
+
+  function renderDashboard(trips) {
+
+    const totalBudget = trips.reduce(
+      (sum, trip) => sum + Number(trip.budget || 0),
+      0
+    );
+
+    const upcoming = trips.filter(
+      trip => getTripStatus(trip) === "upcoming"
+    ).length;
+
+    const completed = trips.filter(
+      trip => getTripStatus(trip) === "done"
+    ).length;
+
+    const countries = new Set(
+      trips
+        .map(trip => trip.destination || "")
+        .filter(Boolean)
+        .map(destination => destination.split(",").pop().trim())
+    ).size;
+
+    // Statistics
+    document.getElementById("statGrid").innerHTML = `
+
+      <div class="stat-card">
+        <label>Total trips</label>
+        <div class="val">${trips.length}</div>
+        <div class="delta">Saved in your account</div>
+      </div>
+
+      <div class="stat-card">
+        <label>Upcoming trips</label>
+        <div class="val">${upcoming}</div>
+        <div class="delta">Ready for your next journey</div>
+      </div>
+
+      <div class="stat-card">
+        <label>Total budget</label>
+        <div class="val">${money(totalBudget)}</div>
+        <div class="delta">Across all your trips</div>
+      </div>
+
+      <div class="stat-card">
+        <label>Countries visited / planned</label>
+        <div class="val">${countries}</div>
+        <div class="delta">${completed} completed trips</div>
+      </div>
+
+    `;
+
+    // Recent trips
+    const recentTrips = [...trips].sort((a, b) => {
+
+      return Number(b.id || 0) - Number(a.id || 0);
+
+    }).slice(0, 4);
+
+    document.getElementById("recentTrips").innerHTML = recentTrips.length
+
+      ? recentTrips.map(trip => {
+
+          const status = getTripStatus(trip);
+
+          const title = escapeHTML(trip.title || "Untitled trip");
+
+          const destination = escapeHTML(trip.destination || "Destination not specified");
+
+          return `
+
+            <div class="trip-row">
+
+              <div class="trip-thumb"
+                style="background-color:#E6F3F2;">
+              </div>
+
+              <div style="flex:1;">
+
+                <div class="name">${title}</div>
+
+                <div class="sub">
+                  ${destination}
+                  ·
+                  ${dateShort(trip.startDate)}
+                  –
+                  ${dateShort(trip.endDate)}
+                </div>
+
+              </div>
+
+              <span class="badge badge-${status}">
+                ${status}
+              </span>
+
+              <div style="width:90px;">
+                <div class="progress">
+                  <div class="progress-fill"
+                    style="width:${status === "done" ? 100 : 0}%">
+                  </div>
+                </div>
+              </div>
+
+              <a href="trips.html"
+                class="btn btn-ghost btn-sm">
+                Open
+              </a>
+
+            </div>
+
+          `;
+
+        }).join("")
+
+      : `
+
+        <div class="empty-state">
+
+          <h3>No trips yet</h3>
+
+          <p>Create your first trip to see it here.</p>
+
+          <a href="trips.html" class="btn btn-primary">
+            Create your first trip
+          </a>
+
+        </div>
+
+      `;
+
+    // ====================================
+    // BUDGET CHART
+    // ====================================
+
+    if (budgetChart) {
+      budgetChart.destroy();
+    }
+
+    const budgetCanvas = document.getElementById("budgetChart");
+
+    budgetChart = new Chart(budgetCanvas, {
+
+      type: "bar",
+
+      data: {
+
+        labels: trips.length
+          ? trips.map(trip => trip.title || "Untitled")
+          : ["No trips"],
+
+        datasets: [{
+
+          label: "Trip budget (₹)",
+
+          data: trips.length
+            ? trips.map(trip => Number(trip.budget || 0))
+            : [0],
+
+          backgroundColor: "#0E7C7B",
+
+          borderRadius: 6
+
+        }]
+
+      },
+
+      options: {
+
+        responsive: true,
+
+        plugins: {
+          legend: {
+            position: "bottom"
+          }
+        },
+
+        scales: {
+          y: {
+            beginAtZero: true
+          }
+        }
+
+      }
+
+    });
+
+    // ====================================
+    // TRIP STATUS CHART
+    // ====================================
+
+    if (statusChart) {
+      statusChart.destroy();
+    }
+
+    const statusCounts = {
+
+      upcoming: upcoming,
+
+      planning: trips.filter(
+        trip => getTripStatus(trip) === "planning"
+      ).length,
+
+      done: completed
+
+    };
+
+    statusChart = new Chart(
+      document.getElementById("statusChart"),
+      {
+
+        type: "doughnut",
+
+        data: {
+
+          labels: ["Upcoming", "Planning", "Done"],
+
+          datasets: [{
+
+            data: [
+              statusCounts.upcoming,
+              statusCounts.planning,
+              statusCounts.done
+            ],
+
+            backgroundColor: [
+              "#0E7C7B",
+              "#E4572E",
+              "#C9CFDA"
+            ],
+
+            borderWidth: 0
+
+          }]
+
+        },
+
+        options: {
+
+          responsive: true,
+
+          plugins: {
+
+            legend: {
+              position: "bottom"
+            }
+
+          },
+
+          cutout: "68%"
+
+        }
+
+      }
+    );
+
+  }
+
+  // ====================================
+  // START DASHBOARD
+  // ====================================
+
+  if (token) {
+    loadDashboard();
+  }
+
+</script>
+
+</body>
+</html>

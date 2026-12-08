@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>My Trips — Travora</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div class="mobile-topbar">
+  <button class="btn btn-icon" aria-label="Menu" style="color:#fff; border-color:rgba(255,255,255,.2);">☰</button>
+  <span class="logo">Travora<span class="dot">.</span></span>
+</div>
+
+<div class="app-shell">
+  <aside class="sidebar">
+    <a href="newindex (3).html" class="logo">Travora<span class="dot">.</span></a>
+    
+    <nav>
+      <a href="dashboard.html"><span class="ico">▦</span> Dashboard</a>
+      <a href="trips.html" class="active"><span class="ico">✈</span> Trips</a>
+      <a href="budget.html"><span class="ico">$</span> Budget</a>
+      <a href="packing.html"><span class="ico">☑</span> Packing</a>
+      <a href="profile.html"><span class="ico">◍</span> Profile</a>
+    </nav>
+    <div class="sidebar-foot">
+      <div class="user-name" style="color:#fff; font-weight:600; font-size:13px;"></div>
+      <div class="user-email"></div>
+      <a href="#" data-logout style="display:block; margin-top:10px; color:#E4572E;">Log out</a>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="topbar">
+      <div>
+        <h1>My trips</h1>
+        <p id="tripCount"></p>
+      </div>
+      <button class="btn btn-primary" id="newTripBtn">+ New trip</button>
+    </div>
+
+    <div class="flex between center mt-16" style="flex-wrap:wrap; gap:12px; margin-bottom:20px;">
+      <input type="text" id="searchTrips" placeholder="Search trips by name or destination…" style="padding:11px 16px; border-radius:100px; border:1px solid var(--line); width:280px; font-size:13.5px;">
+      <select id="sortTrips" style="padding:11px 16px; border-radius:100px; border:1px solid var(--line); font-size:13.5px;">
+        <option value="date">Sort: Upcoming first</option>
+        <option value="name">Sort: Name (A–Z)</option>
+        <option value="budget">Sort: Budget (high–low)</option>
+      </select>
+    </div>
+
+    <div class="grid grid-3" id="tripsGrid"></div>
+    <div class="flex center" style="justify-content:center; gap:8px; margin-top:28px;" id="pagination"></div>
+  </main>
+</div>
+
+<!-- Trip modal -->
+<div class="modal-overlay" id="tripModal">
+  <div class="modal">
+    <div class="modal-head">
+      <h3 id="modalTitle">New trip</h3>
+      <button class="modal-close" id="closeModal">×</button>
+    </div>
+    <form id="tripForm" novalidate>
+      <input type="hidden" id="tripId">
+      <div class="field" id="f-name">
+        <label>Trip name</label>
+        <input type="text" id="name" placeholder="e.g. Kyoto Autumn Loop">
+        <div class="field-error">Give your trip a name.</div>
+      </div>
+      <div class="form-grid">
+        <div class="field" id="f-destination">
+          <label>Destination (city, country)</label>
+          <input type="text" id="destination" placeholder="Kyoto, Japan">
+          <div class="field-error">Enter a destination.</div>
+        </div>
+        <div class="field">
+          <label>Travelers</label>
+          <input type="number" id="travelers" min="1" value="1">
+        </div>
+      </div>
+      <div class="form-grid">
+        <div class="field" id="f-start">
+          <label>Start date</label>
+          <input type="date" id="start">
+          <div class="field-error">Pick a start date.</div>
+        </div>
+        <div class="field" id="f-end">
+          <label>End date</label>
+          <input type="date" id="end">
+          <div class="field-error">End date must be after start.</div>
+        </div>
+      </div>
+      <div class="form-grid">
+        <div class="field" id="f-budget">
+          <label>Budget (USD)</label>
+          <input type="number" id="budget" min="0" placeholder="1500">
+          <div class="field-error">Enter a budget amount.</div>
+        </div>
+        <div class="field">
+          <label>Priority</label>
+          <select id="priority">
+            <option>Medium</option><option>High</option><option>Low</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-grid">
+        <div class="field">
+          <label>Transportation</label>
+          <input type="text" id="transport" placeholder="Flight + Rail">
+        </div>
+        <div class="field">
+          <label>Accommodation</label>
+          <input type="text" id="accommodation" placeholder="Hotel / Ryokan / Cabin">
+        </div>
+      </div>
+      <div class="field">
+        <label>Cover image URL</label>
+        <input type="text" id="cover" placeholder="https://images.unsplash.com/...">
+      </div>
+      <div class="field">
+        <label>Notes</label>
+        <textarea id="notes" rows="3" placeholder="Anything you don't want to forget…"></textarea>
+      </div>
+      <div class="flex gap-12 mt-16">
+        <button type="submit" class="btn btn-primary w-full">Save trip</button>
+        <button type="button" class="btn btn-ghost" id="cancelBtn">Cancel</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script src="app.js"></script>
+<script>
+  requireAuth();
+  paintUserBadge();
+
+  let trips = DB.trips();
+  let page = 1;
+  const PER_PAGE = 6;
+  let query = '';
+  let sortBy = 'date';
+
+  function statusFor(t){
+    const today = new Date();
+    const start = new Date(t.start);
+    if(t.status) return t.status;
+    return start > today ? 'upcoming' : 'planning';
+  }
+
+  function render(){
+    let list = trips.filter(t =>
+      t.name.toLowerCase().includes(query.toLowerCase()) ||
+      t.destination.toLowerCase().includes(query.toLowerCase())
+    );
+    if(sortBy==='name') list.sort((a,b)=>a.name.localeCompare(b.name));
+    else if(sortBy==='budget') list.sort((a,b)=>b.budget-a.budget);
+    else list.sort((a,b)=> new Date(a.start) - new Date(b.start));
+
+    document.getElementById('tripCount').textContent = `${trips.length} trip${trips.length!==1?'s':''} total`;
+
+    const totalPages = Math.max(1, Math.ceil(list.length / PER_PAGE));
+    if(page > totalPages) page = totalPages;
+    const pageItems = list.slice((page-1)*PER_PAGE, page*PER_PAGE);
+
+    const grid = document.getElementById('tripsGrid');
+    if(!pageItems.length){
+      grid.innerHTML = `<div class="empty-state" style="grid-column:1/-1;"><h3>No trips found</h3><p>Try a different search, or create a new trip to get started.</p></div>`;
+    } else {
+      grid.innerHTML = pageItems.map(t=>`
+        <div class="trip-card">
+          <div class="trip-card-img" style="background-image:url('${t.cover}')"></div>
+          <div class="trip-card-body">
+            <div class="trip-card-top">
+              <h4>${t.name}</h4>
+              <span class="badge badge-${statusFor(t)==='upcoming'?'upcoming':statusFor(t)==='planning'?'planning':'done'}">${statusFor(t)}</span>
+            </div>
+            <div class="text-muted" style="font-size:13px;">${t.destination}</div>
+            <div class="meta-row">
+              <span>${dateShort(t.start)} – ${dateShort(t.end)}</span>
+              <span>${money(t.budget)}</span>
+            </div>
+            <div class="progress"><div class="progress-fill" style="width:${t.progress||0}%"></div></div>
+            <div class="trip-card-actions">
+              <button class="btn btn-ghost btn-sm" data-view="${t.id}">View</button>
+              <button class="btn btn-ghost btn-sm" data-edit="${t.id}">Edit</button>
+              <button class="btn btn-ghost btn-sm" data-dup="${t.id}">Duplicate</button>
+              <button class="btn btn-danger btn-sm" data-del="${t.id}">Delete</button>
+            </div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    const pag = document.getElementById('pagination');
+    pag.innerHTML = '';
+    for(let i=1;i<=totalPages;i++){
+      const b = document.createElement('button');
+      b.className = 'btn btn-sm ' + (i===page?'btn-primary':'btn-ghost');
+      b.textContent = i;
+      b.addEventListener('click', ()=>{ page=i; render(); });
+      pag.appendChild(b);
+    }
+  }
+
+  document.getElementById('searchTrips').addEventListener('input', e=>{ query = e.target.value; page=1; render(); });
+  document.getElementById('sortTrips').addEventListener('change', e=>{ sortBy = e.target.value; render(); });
+
+  // modal handling
+  const overlay = document.getElementById('tripModal');
+  const form = document.getElementById('tripForm');
+  function openModal(trip){
+    document.getElementById('modalTitle').textContent = trip ? 'Edit trip' : 'New trip';
+    document.getElementById('tripId').value = trip ? trip.id : '';
+    document.getElementById('name').value = trip ? trip.name : '';
+    document.getElementById('destination').value = trip ? trip.destination : '';
+    document.getElementById('travelers').value = trip ? trip.travelers : 1;
+    document.getElementById('start').value = trip ? trip.start : '';
+    document.getElementById('end').value = trip ? trip.end : '';
+    document.getElementById('budget').value = trip ? trip.budget : '';
+    document.getElementById('priority').value = trip ? (trip.priority||'Medium') : 'Medium';
+    document.getElementById('transport').value = trip ? (trip.transport||'') : '';
+    document.getElementById('accommodation').value = trip ? (trip.accommodation||'') : '';
+    document.getElementById('cover').value = trip ? trip.cover : '';
+    document.getElementById('notes').value = trip ? (trip.notes||'') : '';
+    overlay.classList.add('open');
+  }
+  document.getElementById('newTripBtn').addEventListener('click', ()=> openModal(null));
+  document.getElementById('closeModal').addEventListener('click', ()=> overlay.classList.remove('open'));
+  document.getElementById('cancelBtn').addEventListener('click', ()=> overlay.classList.remove('open'));
+  overlay.addEventListener('click', e=>{ if(e.target===overlay) overlay.classList.remove('open'); });
+
+  form.addEventListener('submit', e=>{
+    e.preventDefault();
+    const name = document.getElementById('name').value.trim();
+    const destination = document.getElementById('destination').value.trim();
+    const start = document.getElementById('start').value;
+    const end = document.getElementById('end').value;
+    const budget = document.getElementById('budget').value;
+    let ok = true;
+
+    document.getElementById('f-name').classList.toggle('invalid', !name);
+    if(!name) ok=false;
+    document.getElementById('f-destination').classList.toggle('invalid', !destination);
+    if(!destination) ok=false;
+    document.getElementById('f-start').classList.toggle('invalid', !start);
+    if(!start) ok=false;
+    document.getElementById('f-end').classList.toggle('invalid', !end || (start && end < start));
+    if(!end || (start && end < start)) ok=false;
+    document.getElementById('f-budget').classList.toggle('invalid', !budget || budget < 0);
+    if(!budget || budget < 0) ok=false;
+    if(!ok) return;
+
+    const id = document.getElementById('tripId').value;
+    const cover = document.getElementById('cover').value.trim() || 'https://images.unsplash.com/photo-1488646953014-85cb44e25828?q=80&w=600';
+    const payload = {
+      name, destination, start, end,
+      travelers: Number(document.getElementById('travelers').value)||1,
+      budget: Number(budget),
+      priority: document.getElementById('priority').value,
+      transport: document.getElementById('transport').value.trim(),
+      accommodation: document.getElementById('accommodation').value.trim(),
+      cover, notes: document.getElementById('notes').value.trim(),
+    };
+
+    if(id){
+      trips = trips.map(t => t.id===id ? {...t, ...payload} : t);
+      toast('Trip updated.');
+    } else {
+      trips.push({ id: uid(), status:'planning', progress:10, ...payload });
+      toast('Trip created.');
+    }
+    DB.saveTrips(trips);
+    overlay.classList.remove('open');
+    render();
+  });
+
+  document.getElementById('tripsGrid').addEventListener('click', e=>{
+    const editId = e.target.dataset.edit;
+    const viewId = e.target.dataset.view;
+    const delId = e.target.dataset.del;
+    const dupId = e.target.dataset.dup;
+
+    if(editId){ openModal(trips.find(t=>t.id===editId)); }
+    if(viewId){ toast('Trip detail view — coming from this same card data (demo).'); }
+    if(delId){
+      if(confirm('Delete this trip? This cannot be undone.')){
+        trips = trips.filter(t=>t.id!==delId);
+        DB.saveTrips(trips);
+        toast('Trip deleted.');
+        render();
+      }
+    }
+    if(dupId){
+      const orig = trips.find(t=>t.id===dupId);
+      trips.push({...orig, id: uid(), name: orig.name + ' (copy)'});
+      DB.saveTrips(trips);
+      toast('Trip duplicated.');
+      render();
+    }
+  });
+
+  render();
+</script>
+</body>
+</html>

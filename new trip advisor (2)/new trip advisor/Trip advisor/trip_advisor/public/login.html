@@ -1,0 +1,220 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Log in — Travora</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+
+<div class="auth-wrap">
+  <div class="auth-card">
+
+    <a href="/" class="logo">
+      Travora<span class="dot">.</span>
+    </a>
+
+    <p class="auth-sub">
+      Welcome back — your trips are right where you left them.
+    </p>
+
+    <button class="social-btn" type="button"
+      onclick="toast('Google sign-in is not configured yet.')">
+      Continue with Google
+    </button>
+
+    <button class="social-btn" type="button"
+      onclick="toast('Facebook sign-in is not configured yet.')">
+      Continue with Facebook
+    </button>
+
+    <div class="divider-or">or use your email</div>
+
+    <form id="loginForm" novalidate>
+
+      <div class="field" id="f-email">
+        <label for="email">Email</label>
+        <input
+          type="email"
+          id="email"
+          placeholder="you@email.com"
+          autocomplete="email"
+          required
+        >
+        <div class="field-error">Enter a valid email address.</div>
+      </div>
+
+      <div class="field" id="f-pass">
+        <label for="password">Password</label>
+
+        <div class="pw-wrap">
+          <input
+            type="password"
+            id="password"
+            placeholder="••••••••"
+            autocomplete="current-password"
+            required
+          >
+
+          <button
+            type="button"
+            class="pw-toggle"
+            data-target="password">
+            SHOW
+          </button>
+        </div>
+
+        <div class="field-error">
+          Password must be at least 6 characters.
+        </div>
+      </div>
+
+      <div class="field-row">
+        <label class="check-row">
+          <input type="checkbox" id="remember">
+          Remember me
+        </label>
+
+        <a href="#"
+          onclick="toast('Password reset is not configured yet.'); return false;">
+          Forgot password?
+        </a>
+      </div>
+
+      <button
+        type="submit"
+        class="btn btn-primary btn-block"
+        id="loginBtn">
+        Log in
+      </button>
+
+    </form>
+
+    <p class="auth-foot">
+      Don't have an account?
+      <a href="/register.html">Create one</a>
+    </p>
+
+  </div>
+</div>
+
+<script src="app.js"></script>
+
+<script>
+  // Show / Hide Password
+  document.querySelectorAll('.pw-toggle').forEach(button => {
+    button.addEventListener('click', () => {
+      const input = document.getElementById(button.dataset.target);
+
+      const showing = input.type === 'text';
+
+      input.type = showing ? 'password' : 'text';
+      button.textContent = showing ? 'SHOW' : 'HIDE';
+    });
+  });
+
+  // Email validation
+  function validEmail(value) {
+    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+  }
+
+  // Login API
+  document.getElementById('loginForm').addEventListener('submit', async (e) => {
+
+    e.preventDefault();
+
+    const email = document.getElementById('email').value.trim();
+    const password = document.getElementById('password').value;
+
+    const emailValid = validEmail(email);
+    const passwordValid = password.length >= 6;
+
+    document.getElementById('f-email')
+      .classList.toggle('invalid', !emailValid);
+
+    document.getElementById('f-pass')
+      .classList.toggle('invalid', !passwordValid);
+
+    if (!emailValid || !passwordValid) {
+      return;
+    }
+
+    const btn = document.getElementById('loginBtn');
+
+    btn.textContent = 'Logging in...';
+    btn.disabled = true;
+
+    try {
+
+      const response = await fetch(
+        'http://localhost:8080/api/auth/login',
+        {
+          method: 'POST',
+
+          headers: {
+            'Content-Type': 'application/json'
+          },
+
+          body: JSON.stringify({
+            email: email,
+            password: password
+          })
+        }
+      );
+
+    const responseText = await response.text();
+
+let data = {};
+
+try {
+  data = responseText ? JSON.parse(responseText) : {};
+} catch {
+  throw new Error("Backend returned an invalid response.");
+}
+
+console.log("Login response:", data);
+
+      if (!response.ok) {
+        throw new Error(
+          data.message ||
+          data.error ||
+          'Invalid email or password.'
+        );
+      }
+
+      if (!data.token) {
+        throw new Error('JWT token was not received from backend.');
+      }
+
+      // Store JWT token
+      localStorage.setItem('travoraToken', data.token);
+
+      // Store user details if returned by backend
+      if (data.user) {
+        localStorage.setItem('travoraUser', JSON.stringify(data.user));
+      }
+
+      alert('Login successful! Welcome to Travora.');
+
+      // Redirect to React homepage
+      window.location.href = 'http://localhost:5173/dashboard.html';
+
+    } catch (error) {
+
+      console.error('Login error:', error);
+
+      alert(error.message || 'Unable to connect to the backend.');
+
+      btn.textContent = 'Log in';
+      btn.disabled = false;
+
+    }
+
+  });
+</script>
+
+</body>
+</html>

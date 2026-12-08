@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dashboard — Travora</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div class="mobile-topbar">
+  <button class="btn btn-icon" aria-label="Menu" style="color:#fff; border-color:rgba(255,255,255,.2);">☰</button>
+  <span class="logo">Travora<span class="dot">.</span></span>
+</div>
+
+<div class="app-shell">
+  <aside class="sidebar">
+        <a href="newindex (3).html" class="logo">Travora<span class="dot">.</span></a>
+
+    <nav>
+      <a href="dashboard.html" class="active"><span class="ico">▦</span> Dashboard</a>
+      <a href="trips.html"><span class="ico">✈</span> Trips</a>
+      <a href="budget.html"><span class="ico">$</span> Budget</a>
+      <a href="packing.html"><span class="ico">☑</span> Packing</a>
+      <a href="profile.html"><span class="ico">◍</span> Profile</a>
+    </nav>
+    <div class="sidebar-foot">
+      <div class="user-name" style="color:#fff; font-weight:600; font-size:13px;"></div>
+      <div class="user-email"></div>
+      <a href="#" data-logout style="display:block; margin-top:10px; color:#E4572E;">Log out</a>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="topbar">
+      <div>
+        <h1>Welcome back, <span class="user-name"></span></h1>
+        <p>Here's where your trips stand today.</p>
+      </div>
+      <a href="trips.html" class="btn btn-primary">+ New trip</a>
+    </div>
+
+    <div class="grid grid-4" id="statGrid" style="margin-bottom:28px;"></div>
+
+    <div class="grid grid-2" style="margin-bottom:28px; align-items:start;">
+      <div class="panel">
+        <div class="panel-head"><h3>Monthly budget vs. spend</h3></div>
+        <canvas id="budgetChart" height="200"></canvas>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><h3>Trips by status</h3></div>
+        <canvas id="statusChart" height="200"></canvas>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head">
+        <h3>Recent trips</h3>
+        <a href="trips.html" class="text-muted" style="font-size:13px;">View all →</a>
+      </div>
+      <div id="recentTrips"></div>
+    </div>
+  </main>
+</div>
+
+<script src="app.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<script>
+  requireAuth();
+  paintUserBadge();
+
+  const trips = DB.trips();
+  const expenses = DB.expenses();
+
+  const totalBudget = trips.reduce((s,t)=>s+Number(t.budget||0),0);
+  const totalSpent = expenses.reduce((s,e)=>s+Number(e.amount||0),0);
+  const upcoming = trips.filter(t=>t.status==='upcoming').length;
+  const countries = new Set(trips.map(t=>t.destination.split(',').pop().trim())).size;
+
+  document.getElementById('statGrid').innerHTML = `
+    <div class="stat-card"><label>Total trips</label><div class="val">${trips.length}</div><div class="delta">+1 this month</div></div>
+    <div class="stat-card"><label>Upcoming trips</label><div class="val">${upcoming}</div><div class="delta">Next in ${trips[0]?dateShort(trips[0].start):'—'}</div></div>
+    <div class="stat-card"><label>Total budget</label><div class="val">${money(totalBudget)}</div><div class="delta">${money(totalSpent)} logged</div></div>
+    <div class="stat-card"><label>Countries visited</label><div class="val">${countries}</div><div class="delta">Across ${trips.length} trips</div></div>
+  `;
+
+  document.getElementById('recentTrips').innerHTML = trips.slice(0,4).map(t=>`
+    <div class="trip-row">
+      <div class="trip-thumb" style="background-image:url('${t.cover}')"></div>
+      <div style="flex:1;">
+        <div class="name">${t.name}</div>
+        <div class="sub">${t.destination} · ${dateShort(t.start)} – ${dateShort(t.end)}</div>
+      </div>
+      <span class="badge badge-${t.status==='upcoming'?'upcoming':t.status==='planning'?'planning':'done'}">${t.status}</span>
+      <div style="width:90px;"><div class="progress"><div class="progress-fill" style="width:${t.progress}%"></div></div></div>
+      <a href="trips.html" class="btn btn-ghost btn-sm">Open</a>
+    </div>
+  `).join('') || `<div class="empty-state"><h3>No trips yet</h3><p>Create your first trip to see it here.</p></div>`;
+
+  // budget chart — spend by month (demo distribution across trip categories used as a stand-in monthly series)
+  const ctx1 = document.getElementById('budgetChart');
+  new Chart(ctx1, {
+    type: 'bar',
+    data: {
+      labels: ['May','Jun','Jul','Aug','Sep','Oct'],
+      datasets: [
+        { label:'Budgeted', data:[400,650,300,500,totalBudget/3,200], backgroundColor:'#DCE3EC', borderRadius:6 },
+        { label:'Spent', data:[380,600,290,410,totalSpent/2,150], backgroundColor:'#0E7C7B', borderRadius:6 }
+      ]
+    },
+    options: {
+      responsive:true,
+      plugins:{ legend:{ position:'bottom', labels:{ boxWidth:10, font:{size:11} } } },
+      scales:{ y:{ grid:{ color:'#EEF1F5' } }, x:{ grid:{ display:false } } }
+    }
+  });
+
+  const statusCounts = { upcoming:0, planning:0, done:0 };
+  trips.forEach(t=> statusCounts[t.status] = (statusCounts[t.status]||0)+1);
+  const ctx2 = document.getElementById('statusChart');
+  new Chart(ctx2, {
+    type:'doughnut',
+    data:{
+      labels:['Upcoming','Planning','Done'],
+      datasets:[{ data:[statusCounts.upcoming, statusCounts.planning, statusCounts.done], backgroundColor:['#0E7C7B','#E4572E','#C9CFDA'], borderWidth:0 }]
+    },
+    options:{ plugins:{ legend:{ position:'bottom', labels:{ boxWidth:10, font:{size:11} } } }, cutout:'68%' }
+  });
+</script>
+</body>
+</html>

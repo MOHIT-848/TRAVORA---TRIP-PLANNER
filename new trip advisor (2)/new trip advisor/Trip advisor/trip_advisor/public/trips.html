@@ -1,0 +1,918 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>My Trips — Travora</title>
+<link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+
+<div class="mobile-topbar">
+  <button class="btn btn-icon" id="menuBtn" aria-label="Menu"
+    style="color:#fff;border-color:rgba(255,255,255,.2);">
+    ☰
+  </button>
+  <span class="logo">Travora<span class="dot">.</span></span>
+</div>
+
+<div class="app-shell">
+
+  <aside class="sidebar" id="sidebar">
+    <a href="/" class="logo">Travora<span class="dot">.</span></a>
+
+    <nav>
+      <a href="dashboard.html"><span class="ico">▦</span> Dashboard</a>
+      <a href="trips.html" class="active"><span class="ico">✈</span> Trips</a>
+      <a href="budget.html"><span class="ico">$</span> Budget</a>
+      <a href="packing.html"><span class="ico">☑</span> Packing</a>
+      <a href="profile.html"><span class="ico">◍</span> Profile</a>
+    </nav>
+
+    <div class="sidebar-foot">
+      <div class="user-name" id="userName"
+        style="color:#fff;font-weight:600;font-size:13px;"></div>
+      <div class="user-email" id="userEmail"></div>
+
+      <a href="#" id="logoutBtn"
+        style="display:block;margin-top:10px;color:#E4572E;">
+        Log out
+      </a>
+    </div>
+  </aside>
+
+  <main class="main">
+
+    <div class="topbar">
+      <div>
+        <h1>My trips</h1>
+        <p id="tripCount">Loading trips...</p>
+      </div>
+
+      <button class="btn btn-primary" id="newTripBtn">
+        + New trip
+      </button>
+    </div>
+
+    <div class="flex between center mt-16"
+      style="flex-wrap:wrap;gap:12px;margin-bottom:20px;">
+
+      <input type="text" id="searchTrips"
+        placeholder="Search trips by name or destination…"
+        style="padding:11px 16px;border-radius:100px;border:1px solid var(--line);width:280px;font-size:13.5px;">
+
+      <select id="sortTrips"
+        style="padding:11px 16px;border-radius:100px;border:1px solid var(--line);font-size:13.5px;">
+        <option value="date">Sort: Upcoming first</option>
+        <option value="name">Sort: Name (A–Z)</option>
+        <option value="budget">Sort: Budget (high–low)</option>
+      </select>
+
+    </div>
+
+    <div class="grid grid-3" id="tripsGrid"></div>
+
+    <div class="flex center"
+      style="justify-content:center;gap:8px;margin-top:28px;"
+      id="pagination">
+    </div>
+
+  </main>
+</div>
+
+<!-- NEW / EDIT TRIP MODAL -->
+
+<div class="modal-overlay" id="tripModal">
+  <div class="modal">
+
+    <div class="modal-head">
+      <h3 id="modalTitle">New trip</h3>
+      <button class="modal-close" id="closeModal">×</button>
+    </div>
+
+    <form id="tripForm" novalidate>
+
+      <input type="hidden" id="tripId">
+
+      <div class="field" id="f-name">
+        <label>Trip name</label>
+        <input type="text" id="name"
+          placeholder="e.g. Manali Winter Trip">
+        <div class="field-error">Give your trip a name.</div>
+      </div>
+
+      <div class="field" id="f-destination">
+        <label>Destination (city, country)</label>
+        <input type="text" id="destination"
+          placeholder="Manali, India">
+        <div class="field-error">Enter a destination.</div>
+      </div>
+
+      <div class="form-grid">
+
+        <div class="field" id="f-start">
+          <label>Start date</label>
+          <input type="date" id="start">
+          <div class="field-error">Pick a start date.</div>
+        </div>
+
+        <div class="field" id="f-end">
+          <label>End date</label>
+          <input type="date" id="end">
+          <div class="field-error">
+            End date must be on or after start date.
+          </div>
+        </div>
+
+      </div>
+
+      <div class="field" id="f-budget">
+        <label>Budget (INR ₹)</label>
+        <input type="number" id="budget"
+          min="0" step="0.01" placeholder="15000">
+        <div class="field-error">
+          Enter a valid non-negative budget.
+        </div>
+      </div>
+
+      <div class="field">
+        <label>Notes</label>
+        <textarea id="notes" rows="3"
+          placeholder="Anything you don't want to forget…"></textarea>
+      </div>
+
+      <div class="flex gap-12 mt-16">
+        <button type="submit" class="btn btn-primary w-full"
+          id="saveTripBtn">
+          Save trip
+        </button>
+
+        <button type="button" class="btn btn-ghost"
+          id="cancelBtn">
+          Cancel
+        </button>
+      </div>
+
+    </form>
+  </div>
+</div>
+
+<script>
+
+const API_BASE_URL = "http://localhost:8080";
+
+let trips = [];
+let page = 1;
+
+const PER_PAGE = 6;
+
+let query = "";
+let sortBy = "date";
+
+const DEFAULT_COVER =
+  "https://images.unsplash.com/photo-1488646953014-85cb44e25828?q=80&w=600";
+
+const overlay = document.getElementById("tripModal");
+const form = document.getElementById("tripForm");
+const grid = document.getElementById("tripsGrid");
+
+// ---------------- AUTHENTICATION ----------------
+
+function getToken() {
+  return localStorage.getItem("travoraToken");
+}
+
+async function apiRequest(path, options = {}) {
+
+  const token = getToken();
+
+  if (!token) {
+    window.location.href = "/login.html";
+    throw new Error("Please log in first.");
+  }
+
+  const response = await fetch(API_BASE_URL + path, {
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...(options.headers || {}),
+      "Authorization": "Bearer " + token
+    }
+  });
+
+  const text = await response.text();
+
+  let data = null;
+
+  try {
+    data = text ? JSON.parse(text) : null;
+  } catch {
+    data = text;
+  }
+
+  if (response.status === 401 || response.status === 403) {
+    localStorage.removeItem("travoraToken");
+    localStorage.removeItem("travoraUser");
+    window.location.href = "/login.html";
+
+    throw new Error("Your session has expired. Please log in again.");
+  }
+
+  if (!response.ok) {
+    const message =
+      data && typeof data === "object"
+        ? data.message || data.error || data.detail
+        : data;
+
+    throw new Error(message || `Request failed: ${response.status}`);
+  }
+
+  return data;
+}
+
+// ---------------- USER INFORMATION ----------------
+
+async function loadUser() {
+
+  const user = await apiRequest("/api/auth/me");
+
+  document.getElementById("userName").textContent =
+    user.name || "Traveler";
+
+  document.getElementById("userEmail").textContent =
+    user.email || "";
+
+  localStorage.setItem("travoraUser", JSON.stringify(user));
+}
+
+// ---------------- HELPER FUNCTIONS ----------------
+
+function escapeHTML(value) {
+
+  return String(value ?? "").replace(/[&<>"']/g, char => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#039;"
+  })[char]);
+
+}
+
+function money(value) {
+
+  return new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: "INR",
+    maximumFractionDigits: 2
+  }).format(Number(value || 0));
+
+}
+
+function dateShort(value) {
+
+  if (!value) return "Date not set";
+
+  const date = new Date(value + "T00:00:00");
+
+  if (Number.isNaN(date.getTime())) return "Invalid date";
+
+  return date.toLocaleDateString("en-IN", {
+    day: "numeric",
+    month: "short",
+    year: "numeric"
+  });
+
+}
+
+function todayString() {
+
+  const now = new Date();
+
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+
+  return `${year}-${month}-${day}`;
+
+}
+
+function statusFor(trip) {
+
+  const today = todayString();
+
+  if (trip.endDate && trip.endDate < today) {
+    return "done";
+  }
+
+  if (trip.startDate && trip.startDate > today) {
+    return "upcoming";
+  }
+
+  return "planning";
+
+}
+
+// ---------------- LOAD TRIPS FROM MYSQL ----------------
+
+async function loadTrips() {
+
+  grid.innerHTML = `
+    <div class="empty-state" style="grid-column:1/-1;">
+      <h3>Loading your trips...</h3>
+    </div>
+  `;
+
+  try {
+
+    const result = await apiRequest("/api/trips");
+
+    trips = Array.isArray(result) ? result : [];
+
+    page = 1;
+
+    render();
+
+  } catch (error) {
+
+    console.error("Trip loading error:", error);
+
+    grid.innerHTML = `
+      <div class="empty-state" style="grid-column:1/-1;">
+        <h3>Unable to load trips</h3>
+        <p>${escapeHTML(error.message)}</p>
+      </div>
+    `;
+
+    document.getElementById("tripCount").textContent =
+      "Could not load trips";
+
+  }
+
+}
+
+// ---------------- SORTING ----------------
+
+function sortTrips(list) {
+
+  if (sortBy === "name") {
+
+    list.sort((a, b) =>
+      (a.title || "").localeCompare(b.title || "")
+    );
+
+  } else if (sortBy === "budget") {
+
+    list.sort((a, b) =>
+      Number(b.budget || 0) - Number(a.budget || 0)
+    );
+
+  } else {
+
+    const today = todayString();
+
+    list.sort((a, b) => {
+
+      const dateA = a.startDate || "9999-12-31";
+      const dateB = b.startDate || "9999-12-31";
+
+      const upcomingA = dateA >= today;
+      const upcomingB = dateB >= today;
+
+      if (upcomingA && !upcomingB) return -1;
+      if (!upcomingA && upcomingB) return 1;
+
+      if (upcomingA && upcomingB) {
+        return dateA.localeCompare(dateB);
+      }
+
+      return dateB.localeCompare(dateA);
+
+    });
+
+  }
+
+  return list;
+}
+
+// ---------------- RENDER TRIPS ----------------
+
+function render() {
+
+  let list = trips.filter(trip => {
+
+    const title = (trip.title || "").toLowerCase();
+    const destination = (trip.destination || "").toLowerCase();
+
+    return title.includes(query.toLowerCase()) ||
+           destination.includes(query.toLowerCase());
+
+  });
+
+  list = sortTrips(list);
+
+  document.getElementById("tripCount").textContent =
+    `${trips.length} trip${trips.length !== 1 ? "s" : ""} total`;
+
+  const totalPages = Math.max(
+    1,
+    Math.ceil(list.length / PER_PAGE)
+  );
+
+  if (page > totalPages) page = totalPages;
+
+  const pageItems = list.slice(
+    (page - 1) * PER_PAGE,
+    page * PER_PAGE
+  );
+
+  if (pageItems.length === 0) {
+
+    grid.innerHTML = `
+      <div class="empty-state" style="grid-column:1/-1;">
+        <h3>No trips found</h3>
+        <p>Try a different search, or create a new trip.</p>
+      </div>
+    `;
+
+  } else {
+
+    grid.innerHTML = pageItems.map(trip => {
+
+      const status = statusFor(trip);
+      const id = escapeHTML(trip.id);
+
+      return `
+        <div class="trip-card">
+
+          <div class="trip-card-img"
+            style="background-image:url('${DEFAULT_COVER}')">
+          </div>
+
+          <div class="trip-card-body">
+
+            <div class="trip-card-top">
+              <h4>${escapeHTML(trip.title)}</h4>
+
+              <span class="badge badge-${status}">
+                ${status}
+              </span>
+            </div>
+
+            <div class="text-muted" style="font-size:13px;">
+              ${escapeHTML(trip.destination)}
+            </div>
+
+            <div class="meta-row">
+              <span>
+                ${dateShort(trip.startDate)}
+                –
+                ${dateShort(trip.endDate)}
+              </span>
+
+              <span>${money(trip.budget)}</span>
+            </div>
+
+            <div class="trip-card-actions">
+
+              <button class="btn btn-ghost btn-sm"
+                data-view="${id}">
+                View
+              </button>
+
+              <button class="btn btn-ghost btn-sm"
+                data-edit="${id}">
+                Edit
+              </button>
+
+              <button class="btn btn-ghost btn-sm"
+                data-dup="${id}">
+                Duplicate
+              </button>
+
+              <button class="btn btn-danger btn-sm"
+                data-del="${id}">
+                Delete
+              </button>
+
+            </div>
+
+          </div>
+
+        </div>
+      `;
+
+    }).join("");
+
+  }
+
+  // PAGINATION
+
+  const pagination = document.getElementById("pagination");
+
+  pagination.innerHTML = "";
+
+  for (let i = 1; i <= totalPages; i++) {
+
+    const button = document.createElement("button");
+
+    button.className =
+      "btn btn-sm " +
+      (i === page ? "btn-primary" : "btn-ghost");
+
+    button.textContent = i;
+
+    button.addEventListener("click", () => {
+      page = i;
+      render();
+    });
+
+    pagination.appendChild(button);
+
+  }
+
+}
+
+// ---------------- SEARCH AND SORT EVENTS ----------------
+
+document.getElementById("searchTrips")
+  .addEventListener("input", event => {
+
+    query = event.target.value;
+    page = 1;
+
+    render();
+
+  });
+
+document.getElementById("sortTrips")
+  .addEventListener("change", event => {
+
+    sortBy = event.target.value;
+
+    render();
+
+  });
+
+// ---------------- MODAL ----------------
+
+function openModal(trip = null) {
+
+  form.reset();
+
+  form.querySelectorAll("input, textarea").forEach(field => {
+  field.disabled = false;
+});
+
+form.querySelectorAll('button[type="submit"]').forEach(button => {
+  button.style.display = "";
+});
+
+document.getElementById("cancelBtn").textContent = "Cancel";
+
+  document.getElementById("modalTitle").textContent =
+    trip ? "Edit trip" : "New trip";
+
+  document.getElementById("tripId").value =
+    trip ? trip.id : "";
+
+  document.getElementById("name").value =
+    trip ? trip.title || "" : "";
+
+  document.getElementById("destination").value =
+    trip ? trip.destination || "" : "";
+
+  document.getElementById("start").value =
+    trip ? trip.startDate || "" : "";
+
+  document.getElementById("end").value =
+    trip ? trip.endDate || "" : "";
+
+  document.getElementById("budget").value =
+    trip ? trip.budget ?? "" : "";
+
+  document.getElementById("notes").value =
+    trip ? trip.notes || "" : "";
+
+  document.querySelectorAll(".field.invalid")
+    .forEach(field => field.classList.remove("invalid"));
+
+  overlay.classList.add("open");
+
+}
+
+function closeModal() {
+  overlay.classList.remove("open");
+}
+
+document.getElementById("newTripBtn")
+  .addEventListener("click", () => openModal());
+
+document.getElementById("closeModal")
+  .addEventListener("click", closeModal);
+
+document.getElementById("cancelBtn")
+  .addEventListener("click", closeModal);
+
+overlay.addEventListener("click", event => {
+
+  if (event.target === overlay) {
+    closeModal();
+  }
+
+});
+
+// ---------------- FORM VALIDATION ----------------
+
+function validateForm() {
+
+  const title = document.getElementById("name").value.trim();
+  const destination = document.getElementById("destination").value.trim();
+  const start = document.getElementById("start").value;
+  const end = document.getElementById("end").value;
+  const budgetValue = document.getElementById("budget").value;
+
+  const budget = Number(budgetValue);
+
+  const checks = [
+    ["f-name", Boolean(title)],
+    ["f-destination", Boolean(destination)],
+    ["f-start", Boolean(start)],
+    ["f-end", Boolean(end) && end >= start],
+    ["f-budget", budgetValue !== "" &&
+      Number.isFinite(budget) && budget >= 0]
+  ];
+
+  let valid = true;
+
+  checks.forEach(([id, passed]) => {
+
+    document.getElementById(id)
+      .classList.toggle("invalid", !passed);
+
+    if (!passed) valid = false;
+
+  });
+
+  return valid;
+
+}
+
+// ---------------- CREATE AND UPDATE ----------------
+
+form.addEventListener("submit", async event => {
+
+  event.preventDefault();
+
+  if (!validateForm()) return;
+
+  const id = document.getElementById("tripId").value;
+
+  const payload = {
+
+    title: document.getElementById("name").value.trim(),
+
+    destination: document.getElementById("destination").value.trim(),
+
+    startDate: document.getElementById("start").value,
+
+    endDate: document.getElementById("end").value,
+
+    budget: Number(document.getElementById("budget").value),
+
+    notes: document.getElementById("notes").value.trim()
+
+  };
+
+  const saveButton = document.getElementById("saveTripBtn");
+
+  saveButton.disabled = true;
+  saveButton.textContent = "Saving...";
+
+  try {
+
+    await apiRequest(
+      id ? `/api/trips/${encodeURIComponent(id)}` : "/api/trips",
+      {
+        method: id ? "PUT" : "POST",
+        body: JSON.stringify(payload)
+      }
+    );
+
+    closeModal();
+
+    form.reset();
+
+    document.getElementById("tripId").value = "";
+
+    await loadTrips();
+
+    alert(id ? "Trip updated successfully!" : "Trip created successfully!");
+
+  } catch (error) {
+
+    console.error("Save trip error:", error);
+
+    alert("Could not save trip: " + error.message);
+
+  } finally {
+
+    saveButton.disabled = false;
+    saveButton.textContent = "Save trip";
+
+  }
+
+});
+
+// ---------------- VIEW, EDIT, DELETE, DUPLICATE ----------------
+
+grid.addEventListener("click", async event => {
+
+  const button = event.target.closest("button");
+
+  if (!button) return;
+
+  const editId = button.dataset.edit;
+  const viewId = button.dataset.view;
+  const deleteId = button.dataset.del;
+  const duplicateId = button.dataset.dup;
+
+  // EDIT
+
+  if (editId) {
+
+    const trip = trips.find(
+      t => String(t.id) === String(editId)
+    );
+
+    if (trip) openModal(trip);
+
+    return;
+
+  }
+
+  // VIEW
+
+ // VIEW
+
+if (viewId) {
+
+  const trip = trips.find(
+    t => String(t.id) === String(viewId)
+  );
+
+  if (!trip) return;
+
+  openModal(trip);
+
+  document.getElementById("modalTitle").textContent = "Trip details";
+
+  // Disable all form fields in View mode
+  form.querySelectorAll("input, textarea").forEach(field => {
+    field.disabled = true;
+  });
+
+  form.querySelectorAll('button[type="submit"]').forEach(button => {
+    button.style.display = "none";
+  });
+
+  document.getElementById("cancelBtn").textContent = "Close";
+
+  return;
+}
+  // DELETE
+
+  if (deleteId) {
+
+    const confirmed = confirm(
+      "Delete this trip? This cannot be undone."
+    );
+
+    if (!confirmed) return;
+
+    try {
+
+      await apiRequest(
+        `/api/trips/${encodeURIComponent(deleteId)}`,
+        { method: "DELETE" }
+      );
+
+      await loadTrips();
+
+      alert("Trip deleted successfully.");
+
+    } catch (error) {
+
+      console.error("Delete error:", error);
+
+      alert("Could not delete trip: " + error.message);
+
+    }
+
+    return;
+
+  }
+
+  // DUPLICATE
+
+  if (duplicateId) {
+
+    const original = trips.find(
+      t => String(t.id) === String(duplicateId)
+    );
+
+    if (!original) return;
+
+    const duplicate = {
+
+      title: (original.title || "Trip") + " (copy)",
+
+      destination: original.destination,
+
+      startDate: original.startDate,
+
+      endDate: original.endDate,
+
+      budget: Number(original.budget || 0),
+
+      notes: original.notes || ""
+
+    };
+
+    try {
+
+      await apiRequest("/api/trips", {
+        method: "POST",
+        body: JSON.stringify(duplicate)
+      });
+
+      await loadTrips();
+
+      alert("Trip duplicated successfully.");
+
+    } catch (error) {
+
+      console.error("Duplicate error:", error);
+
+      alert("Could not duplicate trip: " + error.message);
+
+    }
+
+  }
+
+});
+
+// ---------------- LOGOUT ----------------
+
+document.getElementById("logoutBtn")
+  .addEventListener("click", event => {
+
+    event.preventDefault();
+
+    localStorage.removeItem("travoraToken");
+    localStorage.removeItem("travoraUser");
+
+    window.location.href = "/login.html";
+
+  });
+
+// ---------------- MOBILE MENU ----------------
+
+document.getElementById("menuBtn")
+  .addEventListener("click", () => {
+
+    document.getElementById("sidebar")
+      .classList.toggle("open");
+
+  });
+
+// ---------------- INITIALIZE PAGE ----------------
+
+async function initializePage() {
+
+  if (!getToken()) {
+    window.location.href = "/login.html";
+    return;
+  }
+
+  try {
+
+    await loadUser();
+    await loadTrips();
+
+  } catch (error) {
+
+    console.error("Page initialization error:", error);
+
+  }
+
+}
+
+initializePage();
+
+</script>
+
+</body>
+</html>

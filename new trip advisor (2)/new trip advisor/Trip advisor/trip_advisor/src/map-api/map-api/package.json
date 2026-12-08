@@ -1,0 +1,13 @@
+{
+  "name": "map-api",
+  "version": "1.0.0",
+  "description": "Map API for destinations and attractions (Leaflet + OpenStreetMap/Nominatim)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.19.2",
+    "express-rate-limit": "^7.4.0"
+  }
+}

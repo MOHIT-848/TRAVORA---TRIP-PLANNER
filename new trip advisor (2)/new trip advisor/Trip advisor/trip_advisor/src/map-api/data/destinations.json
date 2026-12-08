@@ -1,0 +1,26 @@
+[
+  {
+    "id": "jaipur",
+    "name": "Jaipur",
+    "country": "India",
+    "lat": 26.9124,
+    "lng": 75.7873,
+    "attractions": [
+      { "id": "hawa-mahal", "name": "Hawa Mahal", "category": "landmark", "lat": 26.9239, "lng": 75.8267 },
+      { "id": "amer-fort", "name": "Amer Fort", "category": "fort", "lat": 26.9855, "lng": 75.8513 },
+      { "id": "city-palace", "name": "City Palace", "category": "palace", "lat": 26.9258, "lng": 75.8237 }
+    ]
+  },
+  {
+    "id": "manali",
+    "name": "Manali",
+    "country": "India",
+    "lat": 32.2396,
+    "lng": 77.1887,
+    "attractions": [
+      { "id": "hadimba-temple", "name": "Hadimba Temple", "category": "temple", "lat": 32.2476, "lng": 77.1805 },
+      { "id": "solang-valley", "name": "Solang Valley", "category": "nature", "lat": 32.3166, "lng": 77.1546 },
+      { "id": "old-manali", "name": "Old Manali", "category": "neighbourhood", "lat": 32.2554, "lng": 77.1779 }
+    ]
+  }
+]

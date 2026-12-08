@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Packing Checklist — Travora</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div class="mobile-topbar">
+  <button class="btn btn-icon" aria-label="Menu" style="color:#fff; border-color:rgba(255,255,255,.2);">☰</button>
+  <span class="logo">Travora<span class="dot">.</span></span>
+</div>
+
+<div class="app-shell">
+  <aside class="sidebar">
+        <a href="newindex (3).html" class="logo">Travora<span class="dot">.</span></a>
+
+    <nav>
+      <a href="dashboard.html"><span class="ico">▦</span> Dashboard</a>
+      <a href="trips.html"><span class="ico">✈</span> Trips</a>
+      <a href="budget.html"><span class="ico">$</span> Budget</a>
+      <a href="packing.html" class="active"><span class="ico">☑</span> Packing</a>
+      <a href="profile.html"><span class="ico">◍</span> Profile</a>
+    </nav>
+    <div class="sidebar-foot">
+      <div class="user-name" style="color:#fff; font-weight:600; font-size:13px;"></div>
+      <div class="user-email"></div>
+      <a href="#" data-logout style="display:block; margin-top:10px; color:#E4572E;">Log out</a>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="topbar">
+      <div>
+        <h1>Packing checklist</h1>
+        <p id="progText">—</p>
+      </div>
+    </div>
+
+    <div class="progress" style="margin-bottom:24px;"><div class="progress-fill" id="progFill" style="width:0%"></div></div>
+
+    <div class="flex between center" style="flex-wrap:wrap; gap:12px; margin-bottom:16px;">
+      <input type="text" id="searchItems" placeholder="Search items…" style="padding:11px 16px; border-radius:100px; border:1px solid var(--line); width:240px; font-size:13.5px;">
+      <form id="addForm" class="flex gap-8">
+        <select id="newCat" style="padding:11px 14px; border-radius:10px; border:1px solid var(--line); font-size:13.5px;">
+          <option>Clothes</option><option>Electronics</option><option>Medicine</option><option>Documents</option><option>Accessories</option>
+        </select>
+        <input type="text" id="newItem" placeholder="Add an item…" style="padding:11px 14px; border-radius:10px; border:1px solid var(--line); font-size:13.5px; width:200px;">
+        <button class="btn btn-primary btn-sm" type="submit">Add</button>
+      </form>
+    </div>
+
+    <div class="chip-row" id="catChips"></div>
+
+    <div class="panel">
+      <div id="itemList"></div>
+    </div>
+  </main>
+</div>
+
+<script src="app.js"></script>
+<script>
+  requireAuth();
+  paintUserBadge();
+
+  let items = DB.packing();
+  const CATS = ['All','Clothes','Electronics','Medicine','Documents','Accessories'];
+  let activeCat = 'All';
+  let query = '';
+
+  document.getElementById('catChips').innerHTML = CATS.map(c=>
+    `<button class="chip ${c==='All'?'active':''}" data-cat="${c}">${c}</button>`
+  ).join('');
+
+  function progress(){
+    const done = items.filter(i=>i.done).length;
+    const pct = items.length ? Math.round(done/items.length*100) : 0;
+    document.getElementById('progFill').style.width = pct + '%';
+    document.getElementById('progText').textContent = `${done} of ${items.length} packed — ${pct}% ready`;
+  }
+
+  function render(){
+    let list = items.filter(i =>
+      (activeCat==='All' || i.category===activeCat) &&
+      i.label.toLowerCase().includes(query.toLowerCase())
+    );
+    const box = document.getElementById('itemList');
+    box.innerHTML = list.length ? list.map(i=>`
+      <div class="check-item ${i.done?'done':''}">
+        <input type="checkbox" data-toggle="${i.id}" ${i.done?'checked':''}>
+        <span class="label">${i.label}</span>
+        <span class="cat">${i.category}</span>
+        <button class="btn btn-icon btn-sm" data-del="${i.id}" style="width:28px;height:28px;font-size:12px;" aria-label="Delete">×</button>
+      </div>
+    `).join('') : `<div class="empty-state"><h3>Nothing here</h3><p>Add an item above, or clear your search/filter.</p></div>`;
+    progress();
+  }
+
+  document.getElementById('catChips').addEventListener('click', e=>{
+    const b = e.target.closest('.chip');
+    if(!b) return;
+    activeCat = b.dataset.cat;
+    document.querySelectorAll('.chip').forEach(c=>c.classList.remove('active'));
+    b.classList.add('active');
+    render();
+  });
+
+  document.getElementById('searchItems').addEventListener('input', e=>{ query = e.target.value; render(); });
+
+  document.getElementById('addForm').addEventListener('submit', e=>{
+    e.preventDefault();
+    const label = document.getElementById('newItem').value.trim();
+    if(!label){ toast('Enter an item name.', false); return; }
+    items.push({ id: uid(), label, category: document.getElementById('newCat').value, done:false });
+    DB.savePacking(items);
+    document.getElementById('newItem').value = '';
+    toast('Item added.');
+    render();
+  });
+
+  document.getElementById('itemList').addEventListener('click', e=>{
+    const del = e.target.dataset.del;
+    if(del){
+      items = items.filter(i=>i.id!==del);
+      DB.savePacking(items);
+      render();
+    }
+  });
+  document.getElementById('itemList').addEventListener('change', e=>{
+    const id = e.target.dataset.toggle;
+    if(id){
+      items = items.map(i=> i.id===id ? {...i, done:e.target.checked} : i);
+      DB.savePacking(items);
+      render();
+    }
+  });
+
+  render();
+</script>
+</body>
+</html>

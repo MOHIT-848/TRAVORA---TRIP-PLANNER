@@ -1,0 +1,29 @@
+
+# Node.js
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+
+# Java / Gradle / Spring Boot
+.gradle/
+build/
+target/
+*.class
+
+# IDE
+.vscode/
+.idea/
+*.iml
+
+# Operating system
+.DS_StoreS
+Thumbs.db
+
+# Logs
+*.log
+npm-debug.log*
+
+# Secrets and local configuration
+application-local.properties

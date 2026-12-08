@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Budget Planner — Travora</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div class="mobile-topbar">
+  <button class="btn btn-icon" aria-label="Menu" style="color:#fff; border-color:rgba(255,255,255,.2);">☰</button>
+  <span class="logo"><a href="newindex (3).html">Travora</a><span class="dot">.</span></span>
+</div>
+
+<div class="app-shell">
+  <aside class="sidebar">
+    <a href="newindex (3).html" class="logo">Travora<span class="dot">.</span></a>
+    <nav>
+      <a href="dashboard.html"><span class="ico">▦</span> Dashboard</a>
+      <a href="trips.html"><span class="ico">✈</span> Trips</a>
+      <a href="budget.html" class="active"><span class="ico">$</span> Budget</a>
+      <a href="packing.html"><span class="ico">☑</span> Packing</a>
+      <a href="profile.html"><span class="ico">◍</span> Profile</a>
+    </nav>
+    <div class="sidebar-foot">
+      <div class="user-name" style="color:#fff; font-weight:600; font-size:13px;"></div>
+      <div class="user-email"></div>
+      <a href="#" data-logout style="display:block; margin-top:10px; color:#E4572E;">Log out</a>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="topbar">
+      <div>
+        <h1>Budget planner</h1>
+        <p>Track spend by category and see what's left across all trips.</p>
+      </div>
+    </div>
+
+    <div class="grid grid-3" style="margin-bottom:24px;">
+      <div class="stat-card"><label>Total budget</label><div class="val" id="totBudget">—</div></div>
+      <div class="stat-card"><label>Total spent</label><div class="val" id="totSpent">—</div></div>
+      <div class="stat-card"><label>Remaining</label><div class="val" id="totRemain">—</div></div>
+    </div>
+
+    <div class="grid grid-2" style="align-items:start; margin-bottom:24px;">
+      <div class="panel">
+        <div class="panel-head"><h3>Spend by category</h3></div>
+        <canvas id="pieChart" height="220"></canvas>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><h3>Category totals</h3></div>
+        <canvas id="barChart" height="220"></canvas>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head">
+        <h3>Expenses</h3>
+        <button class="btn btn-primary btn-sm" id="addExpenseBtn">+ Add expense</button>
+      </div>
+      <div id="expenseList"></div>
+    </div>
+  </main>
+</div>
+
+<!-- add expense modal -->
+<div class="modal-overlay" id="expModal">
+  <div class="modal" style="max-width:420px;">
+    <div class="modal-head">
+      <h3>Add expense</h3>
+      <button class="modal-close" id="closeExpModal">×</button>
+    </div>
+    <form id="expForm" novalidate>
+      <div class="field">
+        <label>Category</label>
+        <select id="expCategory">
+          <option>Hotel</option><option>Transport</option><option>Food</option>
+          <option>Shopping</option><option>Activities</option><option>Emergency</option><option>Miscellaneous</option>
+        </select>
+      </div>
+      <div class="field" id="f-label">
+        <label>Label</label>
+        <input type="text" id="expLabel" placeholder="e.g. Airport taxi">
+        <div class="field-error">Give this expense a label.</div>
+      </div>
+      <div class="field" id="f-amount">
+        <label>Amount (USD)</label>
+        <input type="number" id="expAmount" min="0" placeholder="50">
+        <div class="field-error">Enter a valid amount.</div>
+      </div>
+      <button type="submit" class="btn btn-primary btn-block">Add expense</button>
+    </form>
+  </div>
+</div>
+
+<script src="app.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<script>
+  requireAuth();
+  paintUserBadge();
+
+  let expenses = DB.expenses();
+  const trips = DB.trips();
+  const totalBudget = trips.reduce((s,t)=>s+Number(t.budget||0),0);
+  const CATS = ['Hotel','Transport','Food','Shopping','Activities','Emergency','Miscellaneous'];
+  const COLORS = ['#0E7C7B','#E4572E','#C9A227','#2A3B63','#6FA8DC','#B0491F','#8B96B4'];
+
+  let pieChart, barChart;
+
+  function totals(){
+    const totSpent = expenses.reduce((s,e)=>s+Number(e.amount),0);
+    document.getElementById('totBudget').textContent = money(totalBudget);
+    document.getElementById('totSpent').textContent = money(totSpent);
+    document.getElementById('totRemain').textContent = money(Math.max(totalBudget-totSpent,0));
+  }
+
+  function byCategory(){
+    return CATS.map(c => expenses.filter(e=>e.category===c).reduce((s,e)=>s+Number(e.amount),0));
+  }
+
+  function renderCharts(){
+    const data = byCategory();
+    if(pieChart) pieChart.destroy();
+    if(barChart) barChart.destroy();
+
+    pieChart = new Chart(document.getElementById('pieChart'), {
+      type:'pie',
+      data:{ labels: CATS, datasets:[{ data, backgroundColor: COLORS, borderWidth:0 }] },
+      options:{ plugins:{ legend:{ position:'bottom', labels:{boxWidth:10, font:{size:10.5}} } } }
+    });
+    barChart = new Chart(document.getElementById('barChart'), {
+      type:'bar',
+      data:{ labels: CATS, datasets:[{ data, backgroundColor:'#0E7C7B', borderRadius:6 }] },
+      options:{ plugins:{ legend:{ display:false } }, scales:{ y:{ grid:{color:'#EEF1F5'} }, x:{ grid:{display:false}, ticks:{font:{size:10}} } } }
+    });
+  }
+
+  function renderList(){
+    const list = document.getElementById('expenseList');
+    if(!expenses.length){
+      list.innerHTML = `<div class="empty-state"><h3>No expenses logged</h3><p>Add your first expense to see the breakdown update.</p></div>`;
+      return;
+    }
+    list.innerHTML = expenses.slice().reverse().map(e=>`
+      <div class="trip-row">
+        <span class="badge" style="background:#EEF1F5; color:var(--ink-soft);">${e.category}</span>
+        <div style="flex:1;"><div class="name">${e.label}</div></div>
+        <div class="name" style="font-family:var(--mono);">${money(e.amount)}</div>
+        <button class="btn btn-danger btn-sm" data-del="${e.id}">Delete</button>
+      </div>
+    `).join('');
+  }
+
+  function refresh(){ totals(); renderCharts(); renderList(); }
+  refresh();
+
+  const overlay = document.getElementById('expModal');
+  document.getElementById('addExpenseBtn').addEventListener('click', ()=> overlay.classList.add('open'));
+  document.getElementById('closeExpModal').addEventListener('click', ()=> overlay.classList.remove('open'));
+  overlay.addEventListener('click', e=>{ if(e.target===overlay) overlay.classList.remove('open'); });
+
+  document.getElementById('expForm').addEventListener('submit', e=>{
+    e.preventDefault();
+    const label = document.getElementById('expLabel').value.trim();
+    const amount = document.getElementById('expAmount').value;
+    let ok = true;
+    document.getElementById('f-label').classList.toggle('invalid', !label);
+    if(!label) ok=false;
+    document.getElementById('f-amount').classList.toggle('invalid', !amount || amount<=0);
+    if(!amount || amount<=0) ok=false;
+    if(!ok) return;
+
+    expenses.push({ id: uid(), category: document.getElementById('expCategory').value, label, amount:Number(amount) });
+    DB.saveExpenses(expenses);
+    overlay.classList.remove('open');
+    e.target.reset();
+    toast('Expense added.');
+    refresh();
+  });
+
+  document.getElementById('expenseList').addEventListener('click', e=>{
+    const id = e.target.dataset.del;
+    if(id){
+      expenses = expenses.filter(x=>x.id!==id);
+      DB.saveExpenses(expenses);
+      toast('Expense deleted.');
+      refresh();
+    }
+  });
+</script>
+</body>
+</html>

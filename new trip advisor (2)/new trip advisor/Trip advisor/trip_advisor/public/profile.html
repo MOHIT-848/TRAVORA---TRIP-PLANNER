@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Profile — Travora</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div class="mobile-topbar">
+  <button class="btn btn-icon" aria-label="Menu" style="color:#fff; border-color:rgba(255,255,255,.2);">☰</button>
+  <span class="logo">Travora<span class="dot">.</span></span>
+</div>
+
+<div class="app-shell">
+  <aside class="sidebar">
+    <a href="Travora.jsx" class="logo">Travora<span class="dot">.</span></a>
+    
+    <nav>
+      <a href="dashboard.html"><span class="ico">▦</span> Dashboard</a>
+      <a href="trips.html"><span class="ico">✈</span> Trips</a>
+      <a href="budget.html"><span class="ico">$</span> Budget</a>
+      <a href="packing.html"><span class="ico">☑</span> Packing</a>
+      <a href="profile.html" class="active"><span class="ico">◍</span> Profile</a>
+    </nav>
+    <div class="sidebar-foot">
+      <div class="user-name" style="color:#fff; font-weight:600; font-size:13px;"></div>
+      <div class="user-email"></div>
+      <a href="#" data-logout style="display:block; margin-top:10px; color:#E4572E;">Log out</a>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="topbar">
+      <div><h1>Profile</h1><p>Your account details and travel stats.</p></div>
+    </div>
+
+    <div class="grid grid-2" style="align-items:start;">
+      <div class="panel">
+        <div class="panel-head"><h3>Account details</h3></div>
+        <div class="flex center gap-16" style="margin-bottom:20px;">
+          <div style="width:64px;height:64px;border-radius:50%;background:var(--teal);color:#fff;display:flex;align-items:center;justify-content:center;font-family:var(--display);font-size:24px;" id="avatarInitial"></div>
+          <div>
+            <button class="btn btn-ghost btn-sm" onclick="toast('Avatar upload is a demo action here.')">Upload photo</button>
+          </div>
+        </div>
+        <form id="profileForm">
+          <div class="field"><label>Full name</label><input type="text" id="pName"></div>
+          <div class="field"><label>Email</label><input type="email" id="pEmail"></div>
+          <div class="field"><label>Phone</label><input type="tel" id="pPhone"></div>
+          <div class="field"><label>Address</label><input type="text" id="pAddress" placeholder="City, Country"></div>
+          <div class="field"><label>Bio</label><textarea id="pBio" rows="3" placeholder="A line about how you like to travel…"></textarea></div>
+          <button type="submit" class="btn btn-primary">Save changes</button>
+        </form>
+      </div>
+
+      <div>
+        <div class="panel" style="margin-bottom:20px;">
+          <div class="panel-head"><h3>Travel stats</h3></div>
+          <div class="grid grid-2">
+            <div class="stat-card"><label>Total trips</label><div class="val" id="stTrips">—</div></div>
+            <div class="stat-card"><label>Countries visited</label><div class="val" id="stCountries">—</div></div>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel-head"><h3>Change password</h3></div>
+          <form id="pwForm">
+            <div class="field"><label>Current password</label><input type="password" placeholder="••••••••"></div>
+            <div class="field"><label>New password</label><input type="password" id="newPw" placeholder="••••••••"></div>
+            <button type="submit" class="btn btn-teal">Update password</button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script src="app.js"></script>
+<script>
+  const user = requireAuth();
+  paintUserBadge();
+  if(user){
+    document.getElementById('pName').value = user.name || '';
+    document.getElementById('pEmail').value = user.email || '';
+    document.getElementById('pPhone').value = user.phone || '';
+    document.getElementById('avatarInitial').textContent = (user.name||'?').charAt(0).toUpperCase();
+  }
+  const trips = DB.trips();
+  document.getElementById('stTrips').textContent = trips.length;
+  document.getElementById('stCountries').textContent = new Set(trips.map(t=>t.destination.split(',').pop().trim())).size;
+
+  document.getElementById('profileForm').addEventListener('submit', e=>{
+    e.preventDefault();
+    const updated = {
+      ...user,
+      name: document.getElementById('pName').value.trim() || user.name,
+      email: document.getElementById('pEmail').value.trim() || user.email,
+      phone: document.getElementById('pPhone').value.trim(),
+      address: document.getElementById('pAddress').value.trim(),
+      bio: document.getElementById('pBio').value.trim(),
+    };
+    DB.setCurrentUser(updated);
+    toast('Profile updated.');
+    paintUserBadge();
+    document.getElementById('avatarInitial').textContent = updated.name.charAt(0).toUpperCase();
+  });
+
+  document.getElementById('pwForm').addEventListener('submit', e=>{
+    e.preventDefault();
+    const newPw = document.getElementById('newPw').value;
+    if(newPw.length < 6){ toast('New password must be at least 6 characters.', false); return; }
+    toast('Password updated.');
+    e.target.reset();
+  });
+</script>
+</body>
+</html>

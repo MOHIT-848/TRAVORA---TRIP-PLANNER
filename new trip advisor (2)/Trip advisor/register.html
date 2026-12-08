@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Create account — Travora</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="auth-wrap">
+  <div class="auth-card" style="max-width:460px;">
+    <a href="newindex (3).html" class="logo">Travora<span class="dot">.</span></a>
+    <p class="auth-sub">Set up your account — first trip takes under two minutes.</p>
+
+    <form id="regForm" novalidate>
+      <div class="form-grid">
+        <div class="field" id="f-name">
+          <label for="name">Full name</label>
+          <input type="text" id="name" placeholder="Ada Osei">
+          <div class="field-error">Enter your full name.</div>
+        </div>
+        <div class="field" id="f-phone">
+          <label for="phone">Phone</label>
+          <input type="tel" id="phone" placeholder="+1 555 000 0000">
+          <div class="field-error">Enter a valid phone number.</div>
+        </div>
+      </div>
+      <div class="field" id="f-email">
+        <label for="email">Email</label>
+        <input type="email" id="email" placeholder="you@email.com">
+        <div class="field-error">Enter a valid email address.</div>
+      </div>
+      <div class="field" id="f-pass">
+        <label for="password">Password</label>
+        <div class="pw-wrap">
+          <input type="password" id="password" placeholder="Create a password">
+          <button type="button" class="pw-toggle" data-target="password">SHOW</button>
+        </div>
+        <div class="pw-meter"><div class="pw-meter-fill" id="pwFill"></div></div>
+        <div style="font-size:11.5px; color:var(--muted); margin-top:5px;" id="pwLabel">Use 8+ characters with a number and symbol.</div>
+      </div>
+      <div class="field" id="f-confirm">
+        <label for="confirm">Confirm password</label>
+        <input type="password" id="confirm" placeholder="Repeat password">
+        <div class="field-error">Passwords don't match.</div>
+      </div>
+      <label class="check-row mt-8" style="margin-bottom:20px; font-size:13px;">
+        <input type="checkbox" id="terms"> I agree to the Terms & Privacy Policy
+      </label>
+      <button type="submit" class="btn btn-primary btn-block" id="regBtn">Create account</button>
+    </form>
+
+    <p class="auth-foot">Already have an account? <a href="login.html">Log in</a></p>
+  </div>
+</div>
+
+<script src="app.js"></script>
+<script>
+  document.querySelectorAll('.pw-toggle').forEach(b=>{
+    b.addEventListener('click', ()=>{
+      const inp = document.getElementById(b.dataset.target);
+      const showing = inp.type === 'text';
+      inp.type = showing ? 'password' : 'text';
+      b.textContent = showing ? 'SHOW' : 'HIDE';
+    });
+  });
+
+  function validEmail(v){ return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v); }
+
+  const pwInput = document.getElementById('password');
+  const pwFill = document.getElementById('pwFill');
+  const pwLabel = document.getElementById('pwLabel');
+  pwInput.addEventListener('input', ()=>{
+    const v = pwInput.value;
+    let score = 0;
+    if(v.length >= 8) score++;
+    if(/[A-Z]/.test(v)) score++;
+    if(/[0-9]/.test(v)) score++;
+    if(/[^A-Za-z0-9]/.test(v)) score++;
+    const levels = [
+      {w:'10%', c:'#C4321F', l:'Too weak'},
+      {w:'35%', c:'#C4321F', l:'Weak'},
+      {w:'60%', c:'#C9A227', l:'Okay'},
+      {w:'85%', c:'#0E7C7B', l:'Strong'},
+      {w:'100%', c:'#0E7C7B', l:'Very strong'},
+    ];
+    const lv = levels[Math.min(score, 4)];
+    pwFill.style.width = v.length ? lv.w : '0%';
+    pwFill.style.background = lv.c;
+    pwLabel.textContent = v.length ? lv.l : 'Use 8+ characters with a number and symbol.';
+  });
+
+  document.getElementById('regForm').addEventListener('submit', (e)=>{
+    e.preventDefault();
+    const name = document.getElementById('name').value.trim();
+    const phone = document.getElementById('phone').value.trim();
+    const email = document.getElementById('email').value.trim();
+    const pass = document.getElementById('password').value;
+    const confirm = document.getElementById('confirm').value;
+    const terms = document.getElementById('terms').checked;
+    let ok = true;
+
+    document.getElementById('f-name').classList.toggle('invalid', name.length < 2);
+    if(name.length < 2) ok = false;
+    document.getElementById('f-phone').classList.toggle('invalid', phone.length < 7);
+    if(phone.length < 7) ok = false;
+    document.getElementById('f-email').classList.toggle('invalid', !validEmail(email));
+    if(!validEmail(email)) ok = false;
+    document.getElementById('f-pass').classList.toggle('invalid', pass.length < 6);
+    if(pass.length < 6) ok = false;
+    document.getElementById('f-confirm').classList.toggle('invalid', confirm !== pass || !confirm);
+    if(confirm !== pass || !confirm) ok = false;
+
+    if(!terms){ toast('Please accept the Terms & Privacy Policy.', false); ok = false; }
+    if(!ok) return;
+
+    const btn = document.getElementById('regBtn');
+    btn.textContent = 'Creating account…';
+    btn.disabled = true;
+
+    setTimeout(()=>{
+      if(DB.findUser(email)){
+        toast('An account with this email already exists — logging you in.', false);
+      } else {
+        DB.registerUser({ name, email, phone, joined: new Date().toISOString() });
+      }
+      DB.setCurrentUser({ name, email, phone });
+      toast('Account created — welcome to Travora.');
+      setTimeout(()=> location.href = 'dashboard.html', 500);
+    }, 700);
+  });
+</script>
+</body>
+</html>

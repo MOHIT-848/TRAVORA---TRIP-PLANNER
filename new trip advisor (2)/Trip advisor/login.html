@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Log in — Travora</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="auth-wrap">
+  <div class="auth-card">
+    <a href="newindex (3).html" class="logo">Travora<span class="dot">.</span></a>
+    <p class="auth-sub">Welcome back — your trips are right where you left them.</p>
+
+    <button class="social-btn" onclick="toast('Google sign-in is a demo action here.')">Continue with Google</button>
+    <button class="social-btn" onclick="toast('Facebook sign-in is a demo action here.')">Continue with Facebook</button>
+    <div class="divider-or">or use your email</div>
+
+    <form id="loginForm" novalidate>
+      <div class="field" id="f-email">
+        <label for="email">Email</label>
+        <input type="email" id="email" placeholder="you@email.com">
+        <div class="field-error">Enter a valid email address.</div>
+      </div>
+      <div class="field" id="f-pass">
+        <label for="password">Password</label>
+        <div class="pw-wrap">
+          <input type="password" id="password" placeholder="••••••••">
+          <button type="button" class="pw-toggle" data-target="password">SHOW</button>
+        </div>
+        <div class="field-error">Password must be at least 6 characters.</div>
+      </div>
+      <div class="field-row">
+        <label class="check-row"><input type="checkbox" id="remember"> Remember me</label>
+        <a href="#" onclick="toast('Password reset link sent (demo).'); return false;">Forgot password?</a>
+      </div>
+      <button type="submit" class="btn btn-primary btn-block" id="loginBtn">Log in</button>
+    </form>
+
+    <p class="auth-foot">Don't have an account? <a href="register.html">Create one</a></p>
+  </div>
+</div>
+
+<script src="app.js"></script>
+<script>
+  document.querySelectorAll('.pw-toggle').forEach(b=>{
+    b.addEventListener('click', ()=>{
+      const inp = document.getElementById(b.dataset.target);
+      const showing = inp.type === 'text';
+      inp.type = showing ? 'password' : 'text';
+      b.textContent = showing ? 'SHOW' : 'HIDE';
+    });
+  });
+
+  function validEmail(v){ return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v); }
+
+  document.getElementById('loginForm').addEventListener('submit', (e)=>{
+    e.preventDefault();
+    const email = document.getElementById('email').value.trim();
+    const pass = document.getElementById('password').value;
+    let ok = true;
+
+    document.getElementById('f-email').classList.toggle('invalid', !validEmail(email));
+    if(!validEmail(email)) ok = false;
+    document.getElementById('f-pass').classList.toggle('invalid', pass.length < 6);
+    if(pass.length < 6) ok = false;
+
+    if(!ok) return;
+
+    const btn = document.getElementById('loginBtn');
+    btn.textContent = 'Logging in…';
+    btn.disabled = true;
+
+    setTimeout(()=>{
+      let user = DB.findUser(email);
+      if(!user){
+        // demo: auto-provision so the flow always works end to end
+        user = { name: email.split('@')[0].replace(/[._]/g,' '), email, phone:'', joined: new Date().toISOString() };
+        DB.registerUser(user);
+      }
+      DB.setCurrentUser(user);
+      toast('Welcome back, ' + user.name.split(' ')[0] + '.');
+      setTimeout(()=> location.href = 'dashboard.html', 500);
+    }, 600);
+  });
+</script>
+</body>
+</html>

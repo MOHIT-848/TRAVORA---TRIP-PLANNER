@@ -1,0 +1,346 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Create account — Travora</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+
+<div class="auth-wrap">
+  <div class="auth-card" style="max-width:460px;">
+
+    <a href="/" class="logo">
+      Travora<span class="dot">.</span>
+    </a>
+
+    <p class="auth-sub">
+      Set up your account — first trip takes under two minutes.
+    </p>
+
+    <form id="regForm" novalidate>
+
+      <div class="form-grid">
+
+        <div class="field" id="f-name">
+          <label for="name">Full name</label>
+          <input
+            type="text"
+            id="name"
+            placeholder="Your full name"
+            autocomplete="name"
+          >
+          <div class="field-error">Enter your full name.</div>
+        </div>
+
+        <div class="field" id="f-phone">
+          <label for="phone">Phone</label>
+          <input
+            type="tel"
+            id="phone"
+            placeholder="+91 9876543210"
+            autocomplete="tel"
+          >
+          <div class="field-error">Enter a valid phone number.</div>
+        </div>
+
+      </div>
+
+      <div class="field" id="f-email">
+        <label for="email">Email</label>
+        <input
+          type="email"
+          id="email"
+          placeholder="you@email.com"
+          autocomplete="email"
+        >
+        <div class="field-error">Enter a valid email address.</div>
+      </div>
+
+      <div class="field" id="f-pass">
+
+        <label for="password">Password</label>
+
+        <div class="pw-wrap">
+          <input
+            type="password"
+            id="password"
+            placeholder="Create a password"
+            autocomplete="new-password"
+          >
+
+          <button
+            type="button"
+            class="pw-toggle"
+            data-target="password"
+          >
+            SHOW
+          </button>
+        </div>
+
+        <div class="pw-meter">
+          <div class="pw-meter-fill" id="pwFill"></div>
+        </div>
+
+        <div
+          style="font-size:11.5px; color:var(--muted); margin-top:5px;"
+          id="pwLabel"
+        >
+          Use 8+ characters with a number and symbol.
+        </div>
+
+        <div class="field-error">
+          Password must contain at least 8 characters, including a number and symbol.
+        </div>
+
+      </div>
+
+      <div class="field" id="f-confirm">
+
+        <label for="confirm">Confirm password</label>
+
+        <input
+          type="password"
+          id="confirm"
+          placeholder="Repeat password"
+          autocomplete="new-password"
+        >
+
+        <div class="field-error">Passwords don't match.</div>
+
+      </div>
+
+      <label class="check-row mt-8"
+        style="margin-bottom:20px; font-size:13px;">
+
+        <input type="checkbox" id="terms">
+
+        I agree to the Terms & Privacy Policy
+
+      </label>
+
+      <button
+        type="submit"
+        class="btn btn-primary btn-block"
+        id="regBtn"
+      >
+        Create account
+      </button>
+
+    </form>
+
+    <p class="auth-foot">
+      Already have an account?
+      <a href="/login.html">Log in</a>
+    </p>
+
+  </div>
+</div>
+
+<script>
+  // Backend URL
+  const API_URL = "http://localhost:8080";
+
+  // Show / Hide password
+  document.querySelectorAll(".pw-toggle").forEach(button => {
+
+    button.addEventListener("click", () => {
+
+      const input = document.getElementById(button.dataset.target);
+
+      const showing = input.type === "text";
+
+      input.type = showing ? "password" : "text";
+
+      button.textContent = showing ? "SHOW" : "HIDE";
+
+    });
+
+  });
+
+  // Email validation
+  function validEmail(value) {
+    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+  }
+
+  // Phone validation
+  function validPhone(value) {
+    const digits = value.replace(/\D/g, "");
+    return digits.length >= 10 && digits.length <= 15;
+  }
+
+  // Password validation
+  function validPassword(value) {
+    return (
+      value.length >= 8 &&
+      /[0-9]/.test(value) &&
+      /[^A-Za-z0-9]/.test(value)
+    );
+  }
+
+  // Password strength meter
+  const pwInput = document.getElementById("password");
+  const pwFill = document.getElementById("pwFill");
+  const pwLabel = document.getElementById("pwLabel");
+
+  pwInput.addEventListener("input", () => {
+
+    const value = pwInput.value;
+
+    let score = 0;
+
+    if (value.length >= 8) score++;
+    if (/[A-Z]/.test(value)) score++;
+    if (/[0-9]/.test(value)) score++;
+    if (/[^A-Za-z0-9]/.test(value)) score++;
+
+    const levels = [
+      { width: "10%", color: "#C4321F", label: "Too weak" },
+      { width: "35%", color: "#C4321F", label: "Weak" },
+      { width: "60%", color: "#C9A227", label: "Okay" },
+      { width: "85%", color: "#0E7C7B", label: "Strong" },
+      { width: "100%", color: "#0E7C7B", label: "Very strong" }
+    ];
+
+    const level = levels[score];
+
+    pwFill.style.width = value.length ? level.width : "0%";
+    pwFill.style.background = level.color;
+
+    pwLabel.textContent = value.length
+      ? level.label
+      : "Use 8+ characters with a number and symbol.";
+
+  });
+
+  // Registration form
+  document.getElementById("regForm").addEventListener("submit", async (event) => {
+
+    event.preventDefault();
+
+    // Get form values
+    const name = document.getElementById("name").value.trim();
+    const phone = document.getElementById("phone").value.trim();
+    const email = document.getElementById("email").value.trim();
+    const password = document.getElementById("password").value;
+    const confirm = document.getElementById("confirm").value;
+    const terms = document.getElementById("terms").checked;
+
+    // Validate fields
+    const nameValid = name.length >= 2;
+    const phoneValid = validPhone(phone);
+    const emailValid = validEmail(email);
+    const passwordValid = validPassword(password);
+    const confirmValid = confirm === password && confirm.length > 0;
+
+    document.getElementById("f-name")
+      .classList.toggle("invalid", !nameValid);
+
+    document.getElementById("f-phone")
+      .classList.toggle("invalid", !phoneValid);
+
+    document.getElementById("f-email")
+      .classList.toggle("invalid", !emailValid);
+
+    document.getElementById("f-pass")
+      .classList.toggle("invalid", !passwordValid);
+
+    document.getElementById("f-confirm")
+      .classList.toggle("invalid", !confirmValid);
+
+    if (!terms) {
+      alert("Please accept the Terms & Privacy Policy.");
+    }
+
+    if (
+      !nameValid ||
+      !phoneValid ||
+      !emailValid ||
+      !passwordValid ||
+      !confirmValid ||
+      !terms
+    ) {
+      return;
+    }
+
+    // Disable button during request
+    const button = document.getElementById("regBtn");
+
+    button.textContent = "Creating account...";
+    button.disabled = true;
+
+    try {
+
+      // Send registration request to Spring Boot
+      const response = await fetch(`${API_URL}/api/auth/register`, {
+
+        method: "POST",
+
+        headers: {
+          "Content-Type": "application/json"
+        },
+
+        body: JSON.stringify({
+
+          name: name,
+          email: email,
+          password: password
+
+        })
+
+      });
+
+      // Read backend response safely
+      const responseText = await response.text();
+
+      let data = {};
+
+      try {
+        data = responseText ? JSON.parse(responseText) : {};
+      } catch {
+        data = {};
+      }
+
+      // Handle backend errors
+      if (!response.ok) {
+
+        throw new Error(
+          data.message ||
+          data.error ||
+          data.detail ||
+          (response.status === 409
+            ? "An account with this email already exists."
+            : `Registration failed. Server returned ${response.status}.`)
+        );
+
+      }
+
+      // Registration successful
+      alert("Account created successfully! Please log in.");
+
+      // Redirect to login page
+      window.location.href = "/login.html";
+
+    } catch (error) {
+
+      console.error("Registration error:", error);
+
+      alert(
+        error.message ||
+        "Unable to connect to the server. Please try again."
+      );
+
+      button.textContent = "Create account";
+      button.disabled = false;
+
+    }
+
+  });
+
+</script>
+
+</body>
+</html>
