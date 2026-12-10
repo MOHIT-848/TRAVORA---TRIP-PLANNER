@@ -1,135 +1,217 @@
-# 🌍 TRAVORA — Smart Travel Planner
+# 🌍 Travora – Your Virtual Travel Assistant
 
-**Travora** is a smart travel planning web application designed to make organizing trips easier and more convenient. It brings travel planning, destination exploration, interactive maps, budget planning, packing organization, and AI-powered travel assistance together in one platform.
+Travora is a virtual travel planning platform designed to make travel planning easier, smarter, and more organized. It helps users plan trips, manage travel budgets, organize packing lists, and explore destinations through an interactive map.
 
-Travora aims to provide users with a convenient way to plan, organize, and manage their travel experiences.
+The platform also includes AVA, a virtual travel assistant that helps users with travel-related queries and planning.
 
 ## ✨ Features
 
-- **User Authentication:** User registration and login.
-- **Travel Planning:** Create and manage personalized trips.
-- **Trip Management:** View, update, and delete planned trips.
-- **Destination Exploration:** Explore travel destinations and attractions.
-- **Interactive Maps:** View destinations and locations using interactive maps.
-- **AI Travel Assistant:** Get travel-related assistance and recommendations through TraviAI.
-- **Budget Planner:** Organize and manage estimated trip budgets.
-- **Packing Checklist:** Keep track of essential travel items.
-- **User Profile:** Manage personal profile information.
-- **Trip Timeline:** Organize travel activities and schedules.
+### 1. User Authentication
+
+- User registration and login.
+- Individual user accounts.
+- Personalized travel experience.
+
+### 2. Dashboard
+
+- View travel planning information.
+- Access different travel management sections.
+- Manage existing trips.
+
+### 3. Create and Manage Trips
+
+- Create new trips.
+- Add destination and travel dates.
+- Set estimated budgets.
+- Add trip descriptions and notes.
+- View and manage saved trips.
+
+### 4. Budget Planner
+
+- Plan estimated travel expenses.
+- Organize trip budgets.
+- Keep track of planned spending.
+
+### 5. Packing Checklist
+
+- Organize essential travel items.
+- Maintain a packing checklist.
+- Track packing progress.
+
+### 6. Trip Timeline
+
+- Organize travel plans by date.
+- View trip-related activities and schedules.
+
+### 7. Interactive Map
+
+- Explore destinations through an interactive map.
+- View map markers and destination locations.
+- Discover geographical information.
+
+### 8. AVA – Virtual Travel Assistant
+
+- Interactive travel-related chatbot.
+- Provides travel planning assistance.
+- Helps users explore destinations and organize trips.
+
+### 9. User Profile
+
+- View and manage profile information.
 
 ## 🛠️ Tech Stack
 
-### Frontend
-- React.js
-- JavaScript
-- HTML5
-- CSS3
-- Vite
+| Category        | Technologies                    |
+| --------------- | ------------------------------- |
+| Frontend        | React.js, HTML, CSS, JavaScript |
+| Backend         | Java, Spring Boot               |
+| Database        | MySQL                           |
+| Build Tool      | Gradle                          |
+| Maps            | Leaflet, OpenStreetMap          |
+| Version Control | Git, GitHub                     |
 
-### Backend
-- Java
-- Spring Boot
-- Spring Security
-- Spring Data JPA
-- JWT Authentication
-
-### Database
-- Supabase (PostgreSQL)
-
-### Maps and Other Tools
-- Leaflet
-- OpenStreetMap
-- Express.js
-- Git and GitHub
-
-## 📂 Project Structure
+## 📁 Project Structure
 
 ```text
-TRAVORA---TRIP-PLANNER/
+Travora/
 │
-├── demo/
-│   └── demo/
-│       ├── gradle/
-│       ├── src/
-│       ├── gradlew
-│       ├── gradlew.bat
-│       ├── build.gradle
-│       └── settings.gradle
+├── frontend/
+│   ├── src/
+│   ├── public/
+│   └── package.json
 │
-├── new trip advisor (2)/
-│   │
-│   ├── index (1).html
-│   ├── index (2).html
-│   ├── index (3).html
-│   ├── planner-preview.html
-│   ├── preview.html
-│   │
-│   ├── trip_advisor/
-│   │   ├── public/
-│   │   ├── src/
-│   │   │   ├── assets/
-│   │   │   ├── map-api/
-│   │   │   ├── api.js
-│   │   │   ├── App.jsx
-│   │   │   ├── App.css
-│   │   │   ├── Map.jsx
-│   │   │   ├── Map.css
-│   │   │   ├── TraviAI.js
-│   │   │   ├── Travora.jsx
-│   │   │   ├── TransportAnimation.jsx
-│   │   │   └── main.jsx
-│   │   └── package.json
-│   │
-│   └── Trip advisor/
-│       ├── login.html
-│       ├── register.html
-│       ├── profile.html
-│       ├── trips.html
-│       ├── packing.html
-│       ├── Travi.js
-│       └── CSS files
-│
-├── travora-java-backend/
-│   ├── bin/
-│   └── src/
-│       └── main/
-│           └── java/
-│               └── com/
-│                   └── travora/
-│                       ├── config/
-│                       ├── controller/
-│                       ├── model/
-│                       ├── repository/
-│                       └── security/
+├── backend/
+│   ├── src/
+│   │   └── main/
+│   │       ├── java/
+│   │       └── resources/
+│   ├── build.gradle
+│   └── settings.gradle
 │
 ├── travora_queries.sql
-├── .gitignore
+├── sample_data.sql
+│
 └── README.md
 ```
 
-## ⚙️ Getting Started
+*Note: The structure above is an illustrative overview. Actual folders and filenames may differ in your repository.*
 
-### 1. Clone the Repository
+## 🗄️ Database Setup (MySQL)
+
+Travora uses MySQL to store user account information and trip details.
+
+### Prerequisites
+
+- MySQL Server 8.0 or later.
+- MySQL Workbench (recommended).
+- Git.
+
+### SQL Files
+
+| File                  | Description                                       |
+| --------------------- | ------------------------------------------------- |
+| `travora_queries.sql` | Creates the Travora database and required tables. |
+| `sample_data.sql`     | Inserts 25 sample users and 30 sample trips.      |
+
+### Step 1: Clone the Repository
 
 ```bash
-git clone YOUR_REPOSITORY_URL
+git clone https://github.com/MOHIT-848/TRAVORA---TRIP-PLANNER
+cd Travora---TRIP_PLANNER
 ```
 
-Navigate into the project:
+Replace the repository URL with your actual GitHub repository URL.
 
-```bash
-cd TRAVORA---TRIP-PLANNER
+### Step 2: Create the Database
+
+1. Open MySQL Workbench.
+2. Connect to your local MySQL Server.
+3. Open `travora_queries.sql`.
+4. Execute the complete SQL script.
+
+This creates the `travora` database along with the required tables:
+
+- `users`
+- `trips`
+
+### Step 3: Insert Sample Data
+
+1. Open `sample_data.sql` in MySQL Workbench.
+2. Execute the SQL script.
+
+The sample dataset contains:
+
+- 25 sample users.
+- 30 sample trips.
+- Multiple Indian travel destinations.
+- Different travel budgets and trip details.
+- User-trip relationships through foreign keys.
+
+**Important:** Run `sample_data.sql` only once on a fresh database. Running it again may cause duplicate email errors and insert duplicate trips.
+
+### Step 4: Verify the Database
+
+Execute the following queries in MySQL Workbench:
+
+```sql
+USE travora;
+
+SELECT COUNT(*) AS total_users
+FROM users;
+
+SELECT COUNT(*) AS total_trips
+FROM trips;
+
+SELECT * FROM users;
+
+SELECT * FROM trips;
 ```
 
-### 2. Run the Frontend
+Expected results:
 
-Navigate to the React application:
+- Total users: 25
+- Total trips: 30
 
-```bash
-cd "new trip advisor (2)/trip_advisor"
+### Database Notes
+
+- Sample password values are placeholders and cannot be used for login.
+- Use the application's registration functionality to create accounts with valid password hashes.
+- Each developer should configure their own local MySQL database connection.
+- GitHub stores the SQL scripts but does not execute them automatically.
+
+## 🚀 Running the Project Locally
+
+### Prerequisites
+
+Make sure you have installed:
+
+- Node.js and npm.
+- Java Development Kit (JDK).
+- MySQL Server.
+- Git.
+
+### 1. Start the Backend
+
+1. Open the backend folder in your IDE.
+2. Configure your MySQL database connection in `application.properties`.
+3. Use your own local database username and password.
+4. Start the Spring Boot application.
+
+Example database configuration:
+
+```properties
+spring.datasource.url=jdbc:mysql://localhost:3306/travora
+spring.datasource.username=YOUR_MYSQL_USERNAME
+spring.datasource.password=YOUR_MYSQL_PASSWORD
 ```
 
-Install the required dependencies:
+Do not upload real database passwords or secret keys to GitHub.
+
+### 2. Start the Frontend
+
+Open a terminal inside the frontend directory.
+
+Install dependencies:
 
 ```bash
 npm install
@@ -141,92 +223,35 @@ Start the development server:
 npm run dev
 ```
 
-Open the local URL provided by Vite in your browser.
+Open the local URL displayed in your terminal.
 
-### 3. Run the Java Backend
+## 🔐 Security Notes
 
-Navigate to:
+- Passwords should be stored as secure hashes, not plain text.
+- Never commit database passwords, API secrets, or private credentials.
+- Keep sensitive configuration in environment variables or local configuration files.
+- Sample user records are intended for testing and demonstration only.
 
-```bash
-cd travora-java-backend
-```
+## 📌 Future Scope
 
-Configure the database connection and application properties before running the backend.
+Travora can be further improved with:
 
-Start the Spring Boot application:
+- More comprehensive travel recommendations.
+- Enhanced trip management.
+- Additional destination information.
+- Improved travel planning assistance.
 
-```bash
-gradle bootRun
-```
+## 👩‍💻 Project Information
 
-The backend is configured to use port `8080`.
+**Project Name:** Travora – Your Virtual Travel Assistant
 
-### 4. Database Setup
+**Project Type:** Web Application
 
-Travora uses PostgreSQL through Supabase for its database setup.
+**Purpose:** To simplify and organize the travel planning experience through a centralized platform.
 
-1. Create a Supabase project.
-2. Open the Supabase SQL Editor.
-3. Execute the SQL queries from `travora_queries.sql`.
-4. Configure the database connection in the Java backend.
-5. Keep database credentials and secrets private.
+**Technologies:** React.js, Java, Spring Boot, MySQL, Leaflet, OpenStreetMap.
 
-## 🔐 Backend Architecture
+##
 
-The Java Spring Boot backend is organized into separate packages:
-
-| Package | Responsibility |
-|---|---|
-| config | Application and security configuration |
-| controller | REST API endpoints |
-| model | Database entity classes |
-| repository | Database access using Spring Data JPA |
-| security | JWT authentication and security handling |
-
-The existing backend includes user authentication and trip management functionality.
-
-## 🗄️ Database Design
-
-The initial database design contains two main entities:
-
-**Users**
-- User ID
-- Name
-- Email
-- Password hash
-
-**Trips**
-- Trip ID
-- Title
-- Destination
-- Start date
-- End date
-- Budget
-- Notes
-- User ID
-
-Each trip is associated with its respective user through a foreign key relationship.
-
-## 🎯 Project Objective
-
-The objective of Travora is to simplify travel planning by bringing important travel-related activities into a single platform.
-
-Instead of managing trip details across multiple applications, users can organize their travel plans, explore destinations, manage budgets, and prepare for their journeys through Travora.
-
-## 🚀 Future Improvements
-
-- Complete cloud database integration.
-- Further improve AI-powered travel assistance.
-- Enhance destination recommendations.
-- Improve application performance and responsiveness.
-- Deploy the complete application for public access.
-
-## 👩‍💻 Project
-
-**Travora — Smart Travel Planner**
-
-Built to make travel planning smarter, simpler, and more organized.
-
----
 
 ⭐ If you like this project, consider giving the repository a star!
