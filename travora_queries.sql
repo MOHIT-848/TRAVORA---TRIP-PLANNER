@@ -20,9 +20,49 @@ CREATE TABLE IF NOT EXISTS trips (
     notes VARCHAR(3000),
     user_id BIGINT NOT NULL,
 
-    FOREIGN KEY (user_id)
+    CONSTRAINT fk_trips_users
+        FOREIGN KEY (user_id)
         REFERENCES users(id)
 );
+
+-- =====================================================
+--  NEW: VALIDATION CONSTRAINTS
+-- =====================================================
+
+-- Prevent negative trip budgets
+ALTER TABLE trips
+ADD CONSTRAINT chk_trip_budget
+CHECK (budget >= 0);
+
+-- Ensure end date is not before start date
+ALTER TABLE trips
+ADD CONSTRAINT chk_trip_dates
+CHECK (
+    start_date IS NULL
+    OR end_date IS NULL
+    OR end_date >= start_date
+);
+
+-- =====================================================
+--  NEW: INDEXES FOR FASTER SEARCHING
+-- =====================================================
+
+CREATE INDEX idx_trips_user_id
+ON trips(user_id);
+
+CREATE INDEX idx_trips_destination
+ON trips(destination);
+
+CREATE INDEX idx_trips_start_date
+ON trips(start_date);
+
+-- =====================================================
+--  VIEW DATABASE STRUCTURE
+-- =====================================================
+
+SHOW DATABASES;
+
+SELECT DATABASE();
 
 SHOW TABLES;
 
@@ -30,13 +70,18 @@ DESCRIBE users;
 
 DESCRIBE trips;
 
+
+-- =====================================================
+--  VIEW ALL USERS AND TRIPS
+-- =====================================================
+
 SELECT * FROM users;
 
 SELECT * FROM trips;
 
 
 -- ============================================
--- 8. VIEW TRIPS WITH USER DETAILS
+--  VIEW TRIPS WITH USER DETAILS
 -- ============================================
 
 SELECT
@@ -55,7 +100,7 @@ JOIN users u ON t.user_id = u.id;
 
 
 -- ============================================
--- 9. VIEW TRIPS OF A PARTICULAR USER
+--  VIEW TRIPS OF A PARTICULAR USER
 -- ============================================
 
 SELECT *
@@ -64,7 +109,7 @@ WHERE user_id = 1;
 
 
 -- ============================================
--- 10. SEARCH TRIPS BY DESTINATION
+--  SEARCH TRIPS BY DESTINATION
 -- ============================================
 
 SELECT *
@@ -73,7 +118,7 @@ WHERE destination LIKE '%Manali%';
 
 
 -- ============================================
--- 11. SEARCH TRIPS BY TITLE
+--  SEARCH TRIPS BY TITLE
 -- ============================================
 
 SELECT *
@@ -82,7 +127,7 @@ WHERE title LIKE '%Vacation%';
 
 
 -- ============================================
--- 12. COUNT TOTAL USERS
+--  COUNT TOTAL USERS
 -- ============================================
 
 SELECT COUNT(*) AS total_users
@@ -90,7 +135,7 @@ FROM users;
 
 
 -- ============================================
--- 13. COUNT TOTAL TRIPS
+--  COUNT TOTAL TRIPS
 -- ============================================
 
 SELECT COUNT(*) AS total_trips
@@ -98,7 +143,7 @@ FROM trips;
 
 
 -- ============================================
--- 14. COUNT TRIPS PER USER
+--  COUNT TRIPS PER USER
 -- ============================================
 
 SELECT
@@ -112,7 +157,7 @@ GROUP BY u.id, u.name, u.email;
 
 
 -- ============================================
--- 15. TOTAL BUDGET OF ALL TRIPS
+--  TOTAL BUDGET OF ALL TRIPS
 -- ============================================
 
 SELECT SUM(budget) AS total_budget
@@ -120,7 +165,7 @@ FROM trips;
 
 
 -- ============================================
--- 16. TOTAL BUDGET OF A PARTICULAR USER
+--  TOTAL BUDGET OF A PARTICULAR USER
 -- ============================================
 
 SELECT SUM(budget) AS user_total_budget
@@ -129,7 +174,7 @@ WHERE user_id = 1;
 
 
 -- ============================================
--- 17. AVERAGE TRIP BUDGET
+--  AVERAGE TRIP BUDGET
 -- ============================================
 
 SELECT AVG(budget) AS average_budget
@@ -137,7 +182,7 @@ FROM trips;
 
 
 -- ============================================
--- 18. TRIPS SORTED BY BUDGET
+--  TRIPS SORTED BY BUDGET
 -- HIGHEST FIRST
 -- ============================================
 
@@ -147,7 +192,7 @@ ORDER BY budget DESC;
 
 
 -- ============================================
--- 19. UPCOMING TRIPS
+--  UPCOMING TRIPS
 -- ============================================
 
 SELECT *
@@ -157,7 +202,7 @@ ORDER BY start_date ASC;
 
 
 -- ============================================
--- 20. PAST TRIPS
+--  PAST TRIPS
 -- ============================================
 
 SELECT *
@@ -167,7 +212,7 @@ ORDER BY end_date DESC;
 
 
 -- ============================================
--- 21. UPDATE TRIP DESTINATION
+--  UPDATE TRIP DESTINATION
 -- ============================================
 
 UPDATE trips
@@ -176,7 +221,7 @@ WHERE id = 1;
 
 
 -- ============================================
--- 22. UPDATE TRIP BUDGET
+--  UPDATE TRIP BUDGET
 -- ============================================
 
 UPDATE trips
@@ -185,7 +230,7 @@ WHERE id = 1;
 
 
 -- ============================================
--- 23. UPDATE TRIP NOTES
+--  UPDATE TRIP NOTES
 -- ============================================
 
 UPDATE trips
@@ -194,7 +239,7 @@ WHERE id = 1;
 
 
 -- ============================================
--- 24. UPDATE TRIP TITLE
+--  UPDATE TRIP TITLE
 -- ============================================
 
 UPDATE trips
@@ -203,7 +248,7 @@ WHERE id = 1;
 
 
 -- ============================================
--- 25. DELETE A PARTICULAR TRIP
+--  DELETE A PARTICULAR TRIP
 -- ============================================
 
 DELETE FROM trips
@@ -211,7 +256,7 @@ WHERE id = 1;
 
 
 -- ============================================
--- 26. VERIFY USER-TRIP RELATIONSHIP
+--  VERIFY USER-TRIP RELATIONSHIP
 -- ============================================
 
 SELECT
@@ -224,9 +269,31 @@ FROM trips t
 INNER JOIN users u
 ON t.user_id = u.id;
 
+-- =====================================================
+--  NEW: CHECK TABLE CREATION DETAILS
+-- =====================================================
 
--- ============================================
--- 27. CHECK DATABASE
--- ============================================
+SHOW CREATE TABLE users;
+
+SHOW CREATE TABLE trips;
+
+
+-- =====================================================
+--  NEW: CHECK INDEXES
+-- =====================================================
+
+SHOW INDEX FROM users;
+
+SHOW INDEX FROM trips;
+
+-- =====================================================
+--  FINAL DATABASE VERIFICATION
+-- =====================================================
 
 SELECT DATABASE();
+
+SHOW TABLES;
+
+SELECT COUNT(*) AS total_users FROM users;
+
+SELECT COUNT(*) AS total_trips FROM trips;
